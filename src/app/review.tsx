@@ -17,6 +17,7 @@ import { useApp } from '@/lib/AppContext';
 import { computeLinePositions, fmtCp, fenToPos } from '@/lib/board';
 import { buildLines, GAME_PLIES } from '@/lib/mockData';
 import { sharePGN, copyText } from '@/lib/share';
+import { openInLichess } from '@/lib/lichess';
 import { useEngine } from '@/lib/engine/EngineProvider';
 import { getScan } from '@/lib/scanStore';
 import { fenAtPly } from '@/lib/validation';
@@ -213,6 +214,10 @@ export default function Review() {
     await copyText(isSheet ? title : posFen);
     toast(isSheet ? t('gameReview.linkCopied') : t('gameReview.fenCopied'));
   }
+  async function openLichess() {
+    const how = await openInLichess(isSheet ? { game: buildGame(meta) } : { fen: posFen });
+    if (how === 'pgn') toast(t('gameReview.pgnCopiedLichess'));
+  }
 
   return (
     <Screen edges={{ top: true, bottom: false }}>
@@ -280,6 +285,13 @@ export default function Review() {
             </View>
           ))}
         </View>
+        {/* Open in Lichess — don't trap the game inside the app (competitor parity) */}
+        <Pressable
+          onPress={openLichess}
+          className="mt-3 flex-row items-center justify-center gap-2 h-11 rounded-xl border border-line dark:border-line-d active:opacity-80">
+          <Icon name="externalLink" size={16} color={C.sage} />
+          <Text className="text-[14px] font-semibold text-sage">{t('gameReview.openLichess')}</Text>
+        </Pressable>
         <View className="h-3" />
       </ScrollView>
 

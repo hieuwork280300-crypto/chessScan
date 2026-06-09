@@ -69,7 +69,11 @@ export default function Camera() {
 
   async function pickGallery() {
     if (busy) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 0.7 });
+    // Let the user crop tight to the board before recognition (a square crop maps 1:1 to the
+    // 8x8 grid → noticeably better reads). Sheets aren't square, so skip the forced crop there.
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: 'images', quality: 0.7, allowsEditing: !isSheet, aspect: [1, 1],
+    });
     if (!res.canceled) await recognizeAndGo(res.assets[0]?.uri);
   }
 
