@@ -40,7 +40,7 @@ interface ICell extends MoveCell { idx: number }
 interface Row { n: number; w?: ICell; b?: ICell }
 
 export default function ConfirmSheet() {
-  const { dark } = useApp();
+  const { dark, t } = useApp();
   const insets = useSafeAreaInsets();
 
   const { plies, cells } = useMemo(() => {
@@ -97,8 +97,8 @@ export default function ConfirmSheet() {
   return (
     <Screen edges={{ top: true, bottom: false }}>
       <View className="flex-row items-center justify-between px-2">
-        <TextLink onPress={() => router.back()} className="px-1">Retake</TextLink>
-        <Text className="text-[16px] font-semibold text-ink dark:text-ink-d">Check the moves</Text>
+        <TextLink onPress={() => router.back()} className="px-1">{t('csheet.retake')}</TextLink>
+        <Text className="text-[16px] font-semibold text-ink dark:text-ink-d">{t('csheet.title')}</Text>
         <SettingsButton />
       </View>
 
@@ -116,13 +116,13 @@ export default function ConfirmSheet() {
             <View className="mt-1.5 flex-row items-start gap-1.5">
               <View className="w-2 h-2 rounded-full bg-amber mt-1.5" />
               <Text className="text-[13px] text-amber font-medium flex-1">
-                {needsAttention.length} move{needsAttention.length > 1 ? 's' : ''} need your attention.
+                {t('csheet.needAttention', { n: needsAttention.length })}
               </Text>
             </View>
           ) : (
             <View className="mt-1.5 flex-row items-center gap-1.5">
               <Icon name="check" size={15} strokeWidth={2} color={C.sage} />
-              <Text className="text-[13px] text-sub dark:text-sub-d flex-1">All clear — tap any move to jump there.</Text>
+              <Text className="text-[13px] text-sub dark:text-sub-d flex-1">{t('csheet.allClear')}</Text>
             </View>
           )}
         </View>
@@ -132,8 +132,8 @@ export default function ConfirmSheet() {
       <ScrollView className="flex-1 px-6" showsVerticalScrollIndicator={false}>
         <View className="flex-row px-1 pb-1">
           <Text className="w-[28px] text-[12px] font-semibold uppercase text-sub dark:text-sub-d">#</Text>
-          <Text className="flex-1 px-3 text-[12px] font-semibold uppercase text-sub dark:text-sub-d">White</Text>
-          <Text className="flex-1 px-3 text-[12px] font-semibold uppercase text-sub dark:text-sub-d">Black</Text>
+          <Text className="flex-1 px-3 text-[12px] font-semibold uppercase text-sub dark:text-sub-d">{t('save.white')}</Text>
+          <Text className="flex-1 px-3 text-[12px] font-semibold uppercase text-sub dark:text-sub-d">{t('save.black')}</Text>
         </View>
         <View className="rounded-[12px] border border-line dark:border-line-d bg-card dark:bg-card-d">
           {rows.map((r, i) => (
@@ -151,9 +151,12 @@ export default function ConfirmSheet() {
         <PrimaryButton
           onPress={() => router.push({ pathname: '/review', params: { mode: 'sheet' } })}
           icon="play"
-          className={hasIllegal ? 'opacity-40' : ''}>
-          Start review
+          disabled={hasIllegal}>
+          {t('csheet.start')}
         </PrimaryButton>
+        {hasIllegal && (
+          <Text className="text-center text-[12.5px] text-sub dark:text-sub-d mt-2">{t('csheet.fixFirst')}</Text>
+        )}
       </View>
 
       {/* suggestion popup */}
@@ -162,10 +165,10 @@ export default function ConfirmSheet() {
           <Pressable onPress={() => {}} className="w-full rounded-2xl bg-card dark:bg-card-d border border-line dark:border-line-d p-4">
             <View className="flex-row items-center gap-1.5 mb-1.5">
               <Icon name="alertCircle" size={14} color={C.amber} />
-              <Text className="text-[12px] font-semibold text-amber">Doesn’t fit the position</Text>
+              <Text className="text-[12px] font-semibold text-amber">{t('csheet.illegal')}</Text>
             </View>
             <Text className="text-[14px] text-ink dark:text-ink-d leading-snug">
-              “{popupCell?.san}” isn’t legal here.{popupCell?.suggest?.length ? ' Did you mean:' : ''}
+              {t('csheet.notLegal', { san: popupCell?.san ?? '' })}{popupCell?.suggest?.length ? ' ' + t('csheet.didYouMean') : ''}
             </Text>
             <View className="flex-row flex-wrap gap-2 mt-3">
               {(popupCell?.suggest ?? []).map((s) => (
@@ -177,7 +180,7 @@ export default function ConfirmSheet() {
                 </Pressable>
               ))}
               <Pressable onPress={() => setPopupIdx(null)} className="h-10 px-4 rounded-lg border border-line dark:border-line-d items-center justify-center">
-                <Text className="text-ink dark:text-ink-d text-[13px] font-medium">Edit manually</Text>
+                <Text className="text-ink dark:text-ink-d text-[13px] font-medium">{t('csheet.editManually')}</Text>
               </Pressable>
             </View>
           </Pressable>

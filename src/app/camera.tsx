@@ -12,7 +12,8 @@ import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { recognizePosition, recognizeScoreSheet } from '@/lib/recognition';
 import { validateSheet } from '@/lib/validation';
-import { setScan } from '@/lib/scanStore';
+import { setScan, clearScan } from '@/lib/scanStore';
+import { useApp } from '@/lib/AppContext';
 import { C } from '@/constants/colors';
 
 function CornerFrame() {
@@ -31,6 +32,7 @@ function CornerFrame() {
 
 export default function Camera() {
   const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const { t } = useApp();
   const isSheet = mode === 'sheet';
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
@@ -51,9 +53,9 @@ export default function Camera() {
         router.replace('/confirm-position');
       }
     } catch {
-      Alert.alert('Could not read the image', 'Please try again with a clearer photo, or enter it manually.', [
-        { text: 'OK' },
-      ]);
+      // Drop any half/stale scan so a later attempt can't load this failed one's leftovers.
+      clearScan();
+      Alert.alert(t('cam.errTitle'), t('cam.errBody'), [{ text: 'OK' }]);
     } finally {
       setBusy(false);
     }
@@ -79,19 +81,19 @@ export default function Camera() {
     return (
       <View className="flex-1 bg-[#0c0d0f] items-center justify-center px-8" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <Icon name="camera" size={40} color="#fff" />
-        <Text className="text-white text-[17px] font-semibold mt-4 text-center">Camera access needed</Text>
-        <Text className="text-white/60 text-[14px] mt-2 text-center">Allow camera to scan boards and score sheets.</Text>
+        <Text className="text-white text-[17px] font-semibold mt-4 text-center">{t('cam.permTitle')}</Text>
+        <Text className="text-white/60 text-[14px] mt-2 text-center">{t('cam.permBody')}</Text>
         <View className="h-5" />
         {permission.canAskAgain ? (
-          <PrimaryButton onPress={requestPermission}>Allow camera</PrimaryButton>
+          <PrimaryButton onPress={requestPermission}>{t('cam.allow')}</PrimaryButton>
         ) : (
-          <PrimaryButton onPress={() => Linking.openSettings()}>Open Settings</PrimaryButton>
+          <PrimaryButton onPress={() => Linking.openSettings()}>{t('cam.openSettings')}</PrimaryButton>
         )}
         <Pressable onPress={() => router.back()} className="mt-3 h-11 px-6 items-center justify-center">
-          <Text className="text-white/70 text-[15px]">Use the gallery instead</Text>
+          <Text className="text-white/70 text-[15px]">{t('cam.useGallery')}</Text>
         </Pressable>
         <Pressable onPress={pickGallery} className="mt-1 h-11 px-6 items-center justify-center">
-          <Text className="text-sage text-[15px] font-semibold">Pick a photo</Text>
+          <Text className="text-sage text-[15px] font-semibold">{t('cam.pickPhoto')}</Text>
         </Pressable>
       </View>
     );
@@ -110,7 +112,7 @@ export default function Camera() {
           </Pressable>
           <View className="px-4 py-2 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}>
             <Text className="text-white text-[14px] font-medium">
-              {isSheet ? 'Frame the score sheet' : 'Frame the board'}
+              {isSheet ? t('cam.frameSheet') : t('cam.frameBoard')}
             </Text>
           </View>
           <View className="w-11" />
@@ -133,7 +135,7 @@ export default function Camera() {
       {busy && (
         <View className="absolute inset-0 items-center justify-center" style={{ backgroundColor: 'rgba(8,9,11,0.7)' }}>
           <ActivityIndicator color={C.sage} size="large" />
-          <Text className="text-white text-[15px] font-medium mt-3">Recognizing…</Text>
+          <Text className="text-white text-[15px] font-medium mt-3">{t('cam.recognizing')}</Text>
         </View>
       )}
     </View>

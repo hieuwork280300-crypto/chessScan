@@ -7,6 +7,7 @@ import { makeT, type TFn } from '@/lib/i18n';
 import {
   DEFAULT_PROFILE, loadDark, loadLang, loadProfile, saveDark, saveLang, saveProfile,
 } from '@/lib/storage';
+import { isSubscribed } from '@/lib/purchases';
 import type { Lang, UserProfile } from '@/types/chess';
 
 interface AppCtx {
@@ -20,6 +21,9 @@ interface AppCtx {
   setProfile: (updates: Partial<UserProfile>) => void;
   toast: (msg: string) => void;
   toastMsg: string | null;
+  // Subscription entitlement — the single source of truth screens read to gate Pro features.
+  entitled: boolean;
+  refreshEntitlement: () => Promise<void>;
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -37,18 +41,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>('en');
   const [profile, setProfileState] = useState<UserProfile>(DEFAULT_PROFILE);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [entitled, setEntitled] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     (async () => {
-      const [d, l, p] = await Promise.all([loadDark(), loadLang(), loadProfile()]);
+      const [d, l, p, sub] = await Promise.all([loadDark(), loadLang(), loadProfile(), isSubscribed()]);
       setDark(d);
       setColorScheme(d ? 'dark' : 'light');
       setLangState(l);
       setProfileState(p);
+      setEntitled(sub);
       setReady(true);
     })();
+    return () => { if (toastTimer.current) clearTimeout(toastTimer.current); };
   }, [setColorScheme]);
+
+  async function refreshEntitlement() {
+    setEntitled(await isSubscribed());
+  }
 
   const t = useMemo(() => makeT(lang), [lang]);
 
@@ -79,6 +90,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value: AppCtx = {
     ready, dark, toggleDark, lang, setLang, t, profile, setProfile, toast, toastMsg,
+    entitled, refreshEntitlement,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

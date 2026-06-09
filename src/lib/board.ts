@@ -2,8 +2,21 @@
 // Pure functions, no rendering. (chess.js will back the real flows later;
 // this mirrors the prototype's lightweight model for display + mock data.)
 
+import { Chess } from 'chess.js';
 import { FILES } from '@/constants/chess';
 import type { Ply, Position, Square } from '@/types/chess';
+
+// True if `fen` is a legal, loadable position (chess.js is the source of truth). Used to guard
+// against corrupt saved games / malformed recognition output before we render or analyze them.
+export function isValidFen(fen?: string): boolean {
+  if (!fen) return false;
+  try {
+    new Chess(fen);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function fenToPos(fen: string): Position {
   const rows = fen.split(' ')[0].split('/');
@@ -64,7 +77,25 @@ export function computeLinePositions(startPos: Position, plies: Ply[]): Position
   return out;
 }
 
-// Position → FEN placement field (+ turn). Castling defaulted to '-' (editor edits turn only).
+// Castling availability inferred from piece placement: a side keeps a castling right only when
+// its king AND the matching rook still sit on their home squares. Far better than hardcoding '-'
+// (which made the engine refuse to suggest O-O for freshly-scanned opening positions). En passant
+// can't be inferred from a static snapshot, so it stays '-'.
+export function inferCastling(pos: Position): string {
+  let s = '';
+  if (pos['e1'] === 'wK') {
+    if (pos['h1'] === 'wR') s += 'K';
+    if (pos['a1'] === 'wR') s += 'Q';
+  }
+  if (pos['e8'] === 'bK') {
+    if (pos['h8'] === 'bR') s += 'k';
+    if (pos['a8'] === 'bR') s += 'q';
+  }
+  return s || '-';
+}
+
+// Position → full FEN (placement + turn + inferred castling). Halfmove/fullmove default to a
+// fresh count — fine for engine analysis of a scanned snapshot (we don't know the real history).
 export function posToFen(pos: Position, turn: 'w' | 'b' = 'w'): string {
   const ranks: string[] = [];
   for (let r = 8; r >= 1; r--) {
@@ -83,7 +114,7 @@ export function posToFen(pos: Position, turn: 'w' | 'b' = 'w'): string {
     if (empty) row += empty;
     ranks.push(row);
   }
-  return `${ranks.join('/')} ${turn} - - 0 1`;
+  return `${ranks.join('/')} ${turn} ${inferCastling(pos)} - 0 1`;
 }
 
 // Compact eval: +0.4 / −1.2 / 0.0

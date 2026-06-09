@@ -74,8 +74,16 @@ function SavedThumb({ game }: { game: SavedGame }) {
 }
 
 export default function Home() {
-  const { t } = useApp();
+  const { t, lang, entitled } = useApp();
   const [games, setGames] = useState<SavedGame[]>([]);
+  // Live date instead of a hard-coded label (which would read the same wrong day forever).
+  const greeting = (() => {
+    try {
+      return new Date().toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', {
+        weekday: 'long', month: 'long', day: 'numeric',
+      });
+    } catch { return t('home.greeting'); }
+  })();
 
   useFocusEffect(
     useCallback(() => {
@@ -85,11 +93,17 @@ export default function Home() {
     }, []),
   );
 
+  // Charge-first gate: a scan is a Pro feature. Unentitled users hit the paywall instead.
+  function startScan(mode: 'board' | 'sheet') {
+    if (!entitled) { router.push({ pathname: '/onboarding/paywall', params: { gate: '1' } }); return; }
+    router.push({ pathname: '/camera', params: { mode } });
+  }
+
   return (
     <Screen>
       <View className="flex-row items-center justify-between px-5 pb-1">
         <View>
-          <Text className="text-[13px] font-medium text-sage">{t('home.greeting')}</Text>
+          <Text className="text-[13px] font-medium text-sage">{greeting}</Text>
           <Text className="text-[26px] font-bold text-ink dark:text-ink-d">Chess Scan</Text>
         </View>
         <SettingsButton />
@@ -100,12 +114,12 @@ export default function Home() {
           <HomeTile
             icon="scan" title={t('home.scanPosition')} sub={t('home.scanPositionSub')}
             art={<Board position={fenToPos(SCAN_FEN)} size={72} arrows={[{ from: 'd3', to: 'd4', width: 4, glow: true }]} />}
-            onPress={() => router.push({ pathname: '/camera', params: { mode: 'board' } })}
+            onPress={() => startScan('board')}
           />
           <HomeTile
             icon="sheet" title={t('home.scanSheet')} sub={t('home.scanSheetSub')}
             art={<MiniSheetArt />}
-            onPress={() => router.push({ pathname: '/camera', params: { mode: 'sheet' } })}
+            onPress={() => startScan('sheet')}
           />
         </View>
 
@@ -121,7 +135,7 @@ export default function Home() {
             <View className="rounded-[14px] border border-dashed border-line dark:border-line-d px-4 py-6 items-center">
               <Icon name="bookmark" size={22} color={C.sub} />
               <Text className="mt-2 text-[13px] text-sub dark:text-sub-d text-center">
-                No saved games yet. Scan a position or game, then tap Save.
+                {t('home.noGames')}
               </Text>
             </View>
           ) : (

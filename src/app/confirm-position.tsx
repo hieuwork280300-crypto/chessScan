@@ -21,7 +21,7 @@ import { SCAN_FEN } from '@/constants/chess';
 import { PIECE_SVG } from '@/constants/pieces';
 import { C } from '@/constants/colors';
 import { getScan, patchScan } from '@/lib/scanStore';
-import { positionIssues } from '@/lib/validation';
+import { positionIssues, type PositionIssue } from '@/lib/validation';
 import type { PieceCode, Position, Square } from '@/types/chess';
 
 function initialFen(): string {
@@ -37,7 +37,7 @@ function Glyph({ piece, size }: { piece: PieceCode; size: number }) {
 }
 
 export default function ConfirmPosition() {
-  const { dark } = useApp();
+  const { dark, t } = useApp();
   const insets = useSafeAreaInsets();
   const [pos, setPos] = useState<Position>(() => fenToPos(initialFen()));
   const [turn, setTurn] = useState<'w' | 'b'>(() => (initialFen().split(' ')[1] === 'b' ? 'b' : 'w'));
@@ -69,11 +69,19 @@ export default function ConfirmPosition() {
     }
   }
 
-  const issues = positionIssues(pos);
+  const issues = positionIssues(pos, turn);
+
+  // Render an issue code (+ params) in the active language; translate the side param too.
+  function describe(issue: PositionIssue): string {
+    const params: Record<string, string | number> = { ...(issue.params ?? {}) };
+    if (params.side === 'w') params.side = t('side.white');
+    else if (params.side === 'b') params.side = t('side.black');
+    return t(issue.code, params);
+  }
 
   function analyze() {
     if (issues.errors.length) {
-      Alert.alert('Fix the position first', issues.errors.slice(0, 4).join('\n'));
+      Alert.alert(t('cpos.fixFirst'), issues.errors.slice(0, 4).map(describe).join('\n'));
       return;
     }
     const fen = posToFen(pos, turn);
@@ -84,8 +92,8 @@ export default function ConfirmPosition() {
   return (
     <Screen edges={{ top: true, bottom: false }}>
       <View className="flex-row items-center justify-between px-2">
-        <TextLink onPress={() => router.back()} className="px-1">Retake</TextLink>
-        <Text className="text-[16px] font-semibold text-ink dark:text-ink-d">Check the position</Text>
+        <TextLink onPress={() => router.back()} className="px-1">{t('cpos.retake')}</TextLink>
+        <Text className="text-[16px] font-semibold text-ink dark:text-ink-d">{t('cpos.title')}</Text>
         <SettingsButton />
       </View>
 
@@ -95,8 +103,8 @@ export default function ConfirmPosition() {
             <Board position={pos} size={56} />
           </View>
           <View className="flex-1">
-            <Text className="text-[13px] font-semibold text-ink dark:text-ink-d">From your photo</Text>
-            <Text className="text-[13px] text-sub dark:text-sub-d">Tap a piece then a square to move it, or pick from the tray below.</Text>
+            <Text className="text-[13px] font-semibold text-ink dark:text-ink-d">{t('cpos.fromPhoto')}</Text>
+            <Text className="text-[13px] text-sub dark:text-sub-d">{t('cpos.hint')}</Text>
           </View>
         </View>
 
@@ -114,11 +122,11 @@ export default function ConfirmPosition() {
             <View className="flex-row items-center gap-1.5 mb-1">
               <Icon name="alertCircle" size={15} color={issues.errors.length ? '#C2533F' : C.amber} />
               <Text style={{ fontSize: 13, fontWeight: '700', color: issues.errors.length ? '#C2533F' : C.amber }}>
-                {issues.errors.length ? 'This position looks off — fix before analyzing' : 'Possible misread — double-check'}
+                {issues.errors.length ? t('cpos.errBanner') : t('cpos.warnBanner')}
               </Text>
             </View>
             {[...issues.errors, ...issues.warnings].slice(0, 3).map((m, i) => (
-              <Text key={i} className="text-ink dark:text-ink-d" style={{ fontSize: 12.5, lineHeight: 18 }}>• {m}</Text>
+              <Text key={i} className="text-ink dark:text-ink-d" style={{ fontSize: 12.5, lineHeight: 18 }}>• {describe(m)}</Text>
             ))}
           </View>
         )}
@@ -126,7 +134,7 @@ export default function ConfirmPosition() {
         <View className="mt-5">
           <Segmented
             value={turn} onChange={setTurn}
-            options={[{ value: 'w', label: 'White to move', dot: 'w' }, { value: 'b', label: 'Black to move', dot: 'b' }]}
+            options={[{ value: 'w', label: t('cpos.whiteToMove'), dot: 'w' }, { value: 'b', label: t('cpos.blackToMove'), dot: 'b' }]}
           />
         </View>
         <View className="h-3" />
@@ -135,7 +143,7 @@ export default function ConfirmPosition() {
       {/* palette tray + analyze */}
       <View className="px-6 border-t border-line dark:border-line-d bg-bg dark:bg-bg-d" style={{ paddingTop: 10, paddingBottom: insets.bottom + 10 }}>
         <Text className="text-center text-[13px] font-medium text-sub dark:text-sub-d mb-2">
-          {brush ? (brush === 'erase' ? 'Eraser — tap a square to clear' : 'Tap a square to place') : 'Pick a piece to place, or tap the board'}
+          {brush ? (brush === 'erase' ? t('cpos.eraserHint') : t('cpos.placeHint')) : t('cpos.pickHint')}
         </Text>
         <View className="flex-row flex-wrap justify-between gap-y-1.5 mb-3">
           {PALETTE.map((pc) => {
@@ -156,7 +164,7 @@ export default function ConfirmPosition() {
             <Icon name="eraser" size={20} color={C.sub} />
           </Pressable>
         </View>
-        <PrimaryButton onPress={analyze} icon="search">Analyze</PrimaryButton>
+        <PrimaryButton onPress={analyze} icon="search">{t('cpos.analyze')}</PrimaryButton>
       </View>
     </Screen>
   );

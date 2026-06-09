@@ -23,11 +23,13 @@ async function getJSON<T>(key: string, fallback: T): Promise<T> {
     return fallback;
   }
 }
-async function setJSON(key: string, value: unknown): Promise<void> {
+// Returns true on success, false if the write failed (e.g. storage full) so callers can surface it.
+async function setJSON(key: string, value: unknown): Promise<boolean> {
   try {
     await AsyncStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    /* no-op */
+    return false;
   }
 }
 

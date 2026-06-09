@@ -1,6 +1,7 @@
 // Settings — profile, preferences (dark/language), subscription/account placeholders, about.
 
-import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Linking, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { Screen } from '@/components/ui/Screen';
@@ -8,6 +9,8 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { C, sub } from '@/constants/colors';
+import { restorePurchases } from '@/lib/purchases';
+import { TERMS_URL, PRIVACY_URL, SUPPORT_EMAIL, MANAGE_SUBS_IOS, MANAGE_SUBS_ANDROID } from '@/constants/links';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -35,7 +38,22 @@ function Row({ label, value, right, onPress, last }: {
 }
 
 export default function Settings() {
-  const { t, dark, toggleDark, lang, setLang, profile } = useApp();
+  const { t, dark, toggleDark, lang, setLang, profile, entitled, refreshEntitlement, toast } = useApp();
+  const [restoring, setRestoring] = useState(false);
+
+  async function onRestore() {
+    if (restoring) return;
+    setRestoring(true);
+    try {
+      const ok = await restorePurchases();
+      await refreshEntitlement();
+      toast(ok ? t('settings.pro') : t('settings.free'));
+    } catch {
+      toast(t('pw.storeError'));
+    } finally { setRestoring(false); }
+  }
+  const manageSubs = () => Linking.openURL(Platform.OS === 'ios' ? MANAGE_SUBS_IOS : MANAGE_SUBS_ANDROID);
+
   return (
     <Screen>
       <View className="flex-row items-center px-3 pb-1">
@@ -61,8 +79,16 @@ export default function Settings() {
         </Section>
 
         <Section title={t('settings.subscription')}>
-          <Row label={t('settings.currentPlan')} value={t('settings.free')} />
-          <Row label={t('settings.upgradeToPro')} value={t('settings.comingSoon')} last />
+          <Row label={t('settings.currentPlan')} value={entitled ? t('settings.pro') : t('settings.free')} />
+          {entitled ? (
+            <Row label={t('settings.manageSub')} onPress={manageSubs}
+              right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
+          ) : (
+            <Row label={t('settings.upgradeToPro')} onPress={() => router.push({ pathname: '/onboarding/paywall', params: { gate: '1' } })}
+              right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
+          )}
+          <Row label={t('settings.restore')} value={restoring ? '…' : undefined} onPress={onRestore}
+            right={<Icon name="chevronRight" size={18} color={sub(dark)} />} last />
         </Section>
 
         <Section title={t('settings.account')}>
@@ -71,9 +97,12 @@ export default function Settings() {
 
         <Section title={t('settings.about')}>
           <Row label={t('settings.version')} value="1.0.0" />
-          <Row label={t('settings.terms')} right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
-          <Row label={t('settings.privacy')} right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
-          <Row label={t('settings.contact')} right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
+          <Row label={t('settings.terms')} onPress={() => Linking.openURL(TERMS_URL)}
+            right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
+          <Row label={t('settings.privacy')} onPress={() => Linking.openURL(PRIVACY_URL)}
+            right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
+          <Row label={t('settings.contact')} onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
+            right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
           <Row label={t('settings.credits')} value={t('settings.creditsValue')} last />
         </Section>
       </ScrollView>

@@ -202,16 +202,16 @@ export default function Review() {
     if (form.title) setTitle(form.title);
     setShowSave(false);
     const savedAt = Date.now();
-    await addGame({ ...buildGame(form), savedAt, dateSavedLabel: shortDate(savedAt) });
-    toast(t('save.saved'));
+    const ok = await addGame({ ...buildGame(form), savedAt, dateSavedLabel: shortDate(savedAt) });
+    toast(ok ? t('save.saved') : t('save.failed'));
   }
   async function exportPgn() {
     const ok = await sharePGN(buildGame(meta), isSheet ? 'chess-scan-game.pgn' : 'chess-scan-position.pgn');
-    toast(ok ? 'Exported as PGN.' : 'Could not export.');
+    toast(ok ? t('gameReview.exported') : t('gameReview.exportFailed'));
   }
   async function share() {
     await copyText(isSheet ? title : posFen);
-    toast(isSheet ? 'Link copied to share.' : 'FEN copied to share.');
+    toast(isSheet ? t('gameReview.linkCopied') : t('gameReview.fenCopied'));
   }
 
   return (

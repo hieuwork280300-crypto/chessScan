@@ -39,6 +39,7 @@ CRITICAL RULES:
 - Each cell is a 2-character code: color ("w" = the light/white pieces, "b" = the dark/black pieces) + piece ("K","Q","R","B","N","P"). An EMPTY square is the empty string "".
 - Inspect each square ONE BY ONE. In most real positions the MAJORITY of squares are EMPTY — never invent a piece on an empty square. Pawns sit on a single square; do not duplicate them.
 - Distinguish white vs black by piece COLOR (white/cream pieces = "w", black/dark pieces = "b"), not by which side of the board they're on.
+- ORIENTATION: the photo may be taken from Black's side, or rotated 90°/180°. FIRST work out which way is "up", then mentally rotate so White is at the bottom BEFORE filling the grid. Use printed coordinate labels (files a–h, ranks 1–8) on the board edge if visible; otherwise infer from the pieces. ALWAYS output board[0] = rank 8 with White at the bottom and the a-file on White's left — never output the board upside-down.
 - "sideToMove": "w" unless the position clearly indicates Black to move.
 - "confidence": 0.0-1.0 by image clarity.`;
 

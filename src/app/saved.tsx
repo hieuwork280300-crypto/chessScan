@@ -11,16 +11,17 @@ import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { C } from '@/constants/colors';
 import { boardForGame, deleteGame, loadGames, openGame } from '@/lib/games';
+import type { TFn } from '@/lib/i18n';
 import type { SavedGame } from '@/types/chess';
 
-function GameCard({ game, onDelete }: { game: SavedGame; onDelete: () => void }) {
+function GameCard({ game, onDelete, t }: { game: SavedGame; onDelete: () => void; t: TFn }) {
   const b = boardForGame(game);
   return (
     <Pressable
       onPress={() => openGame(game)}
-      onLongPress={() => Alert.alert('Delete game?', game.title, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: onDelete },
+      onLongPress={() => Alert.alert(t('saved.deleteTitle'), game.title, [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.delete'), style: 'destructive', onPress: onDelete },
       ])}
       className="w-[47%] active:opacity-80">
       <View className="rounded-[12px] overflow-hidden border border-line dark:border-line-d relative">
@@ -36,7 +37,7 @@ function GameCard({ game, onDelete }: { game: SavedGame; onDelete: () => void })
 }
 
 export default function Saved() {
-  const { t } = useApp();
+  const { t, toast } = useApp();
   const [games, setGames] = useState<SavedGame[]>([]);
 
   useFocusEffect(
@@ -48,26 +49,28 @@ export default function Saved() {
   );
 
   async function remove(id: string) {
-    setGames(await deleteGame(id));
+    const { games: next, ok } = await deleteGame(id);
+    if (ok) setGames(next);
+    else toast(t('saved.deleteFailed'));
   }
 
   return (
     <Screen>
       <View className="flex-row items-center px-3 pb-1">
-        <IconButton name="chevronLeft" label="Back" onPress={() => router.back()} />
+        <IconButton name="chevronLeft" label={t('common.back')} onPress={() => router.back()} />
         <Text className="text-[20px] font-bold text-ink dark:text-ink-d ml-1">{t('home.savedGames')}</Text>
       </View>
       {games.length === 0 ? (
         <View className="flex-1 items-center justify-center px-10">
           <Icon name="bookmark" size={34} color={C.sub} />
           <Text className="mt-3 text-[15px] text-sub dark:text-sub-d text-center">
-            No saved games yet. Scan a position or game, then tap Save to keep it here.
+            {t('saved.empty')}
           </Text>
         </View>
       ) : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="px-4 pb-10">
           <View className="flex-row flex-wrap justify-between gap-y-5 mt-2">
-            {games.map((g) => <GameCard key={g.id} game={g} onDelete={() => remove(g.id)} />)}
+            {games.map((g) => <GameCard key={g.id} game={g} onDelete={() => remove(g.id)} t={t} />)}
           </View>
         </ScrollView>
       )}

@@ -3,20 +3,16 @@
 
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
 import { Icon } from '@/components/Icon';
 import { C, sub } from '@/constants/colors';
 import { useApp } from '@/lib/AppContext';
 import { PLANS, DEFAULT_PLAN_ID, startTrial, restorePurchases, type Plan } from '@/lib/purchases';
 import { setOnboardingDone } from '@/lib/storage';
+import { TERMS_URL, PRIVACY_URL } from '@/constants/links';
 
-const BENEFITS = [
-  'Unlimited position & game scans',
-  'Full-depth Stockfish, all top lines',
-  'Review whole games from score sheets',
-  'Save your games & export to PGN',
-];
+const BENEFIT_KEYS = ['pw.benefit1', 'pw.benefit2', 'pw.benefit3', 'pw.benefit4'];
 
 function PlanCard({ plan, selected, onPress, dark }: { plan: Plan; selected: boolean; onPress: () => void; dark: boolean }) {
   return (
@@ -67,29 +63,53 @@ function PlanCard({ plan, selected, onPress, dark }: { plan: Plan; selected: boo
 }
 
 export default function Paywall() {
-  const { dark } = useApp();
+  const { dark, t, toast, refreshEntitlement } = useApp();
+  // `gate=1` means the paywall was opened as a feature lock from inside the app (not onboarding).
+  const { gate } = useLocalSearchParams<{ gate?: string }>();
+  const isGate = gate === '1';
   const [planId, setPlanId] = useState(DEFAULT_PLAN_ID);
   const [busy, setBusy] = useState(false);
 
-  async function done() { await setOnboardingDone(); router.replace('/home'); }
+  // Leave the paywall after a SUCCESSFUL purchase/restore — entitlement is refreshed first.
+  async function finishEntitled() {
+    await refreshEntitlement();
+    if (isGate) { router.back(); return; }
+    await setOnboardingDone();
+    router.replace('/home');
+  }
+  // Dismiss without paying (the required escape hatch). The app stays locked: every Pro action
+  // re-opens this paywall, so "charge-first" holds without a dead-end hard wall (App Store safe).
+  async function dismiss() {
+    if (isGate) { router.back(); return; }
+    await setOnboardingDone();
+    router.replace('/home');
+  }
   async function purchase() {
     if (busy) return;
     setBusy(true);
-    try { if (await startTrial(planId)) await done(); } finally { setBusy(false); }
+    try {
+      if (await startTrial(planId)) await finishEntitled();
+    } catch {
+      toast(t('pw.storeError'));
+    } finally { setBusy(false); }
   }
   async function restore() {
     if (busy) return;
     setBusy(true);
-    try { if (await restorePurchases()) await done(); } finally { setBusy(false); }
+    try {
+      if (await restorePurchases()) await finishEntitled();
+    } catch {
+      toast(t('pw.storeError'));
+    } finally { setBusy(false); }
   }
 
   const annual = planId === 'annual';
-  const cta = annual ? 'Start My 3-Day Free Trial' : 'Continue';
+  const cta = annual ? t('pw.ctaTrial') : t('pw.ctaContinue');
 
   return (
     <Screen>
       <View className="flex-row justify-end px-3 pt-1">
-        <Pressable onPress={done} className="w-10 h-10 items-center justify-center rounded-full active:bg-black/5 dark:active:bg-white/10">
+        <Pressable onPress={dismiss} className="w-10 h-10 items-center justify-center rounded-full active:bg-black/5 dark:active:bg-white/10">
           <Icon name="x" size={20} color={sub(dark)} />
         </Pressable>
       </View>
@@ -101,17 +121,17 @@ export default function Paywall() {
           </View>
         </View>
         <Text className="text-center text-ink dark:text-ink-d mt-4" style={{ fontSize: 28, lineHeight: 34, fontWeight: '800' }}>
-          Get unlimited{'\n'}chess analysis
+          {t('pw.title')}
         </Text>
 
         {/* benefits checklist */}
         <View className="mt-6 gap-3">
-          {BENEFITS.map((b) => (
-            <View key={b} className="flex-row items-center gap-3">
+          {BENEFIT_KEYS.map((k) => (
+            <View key={k} className="flex-row items-center gap-3">
               <View className="items-center justify-center" style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: dark ? '#2a3a31' : '#E0EAE2' }}>
                 <Icon name="check" size={14} strokeWidth={3} color={C.sage} />
               </View>
-              <Text className="flex-1 text-ink dark:text-ink-d" style={{ fontSize: 15.5, fontWeight: '500' }}>{b}</Text>
+              <Text className="flex-1 text-ink dark:text-ink-d" style={{ fontSize: 15.5, fontWeight: '500' }}>{t(k)}</Text>
             </View>
           ))}
         </View>
@@ -124,7 +144,7 @@ export default function Paywall() {
         {/* reassurance */}
         <View className="flex-row items-center justify-center gap-2 mt-5">
           <Icon name="check" size={15} strokeWidth={2.5} color={C.sage} />
-          <Text className="text-sub dark:text-sub-d" style={{ fontSize: 13 }}>No payment now · cancel anytime</Text>
+          <Text className="text-sub dark:text-sub-d" style={{ fontSize: 13 }}>{t('pw.reassure')}</Text>
         </View>
       </ScrollView>
 
@@ -141,16 +161,16 @@ export default function Paywall() {
             </>
           )}
         </Pressable>
-        <Text className="text-center text-sub dark:text-sub-d mt-2.5" style={{ fontSize: 12 }}>
-          {annual ? 'Then 799.000đ/year. ' : '49.000đ/week. '}Auto-renews until cancelled.
+        <Text className="text-center text-sub dark:text-sub-d mt-2.5" style={{ fontSize: 11.5, lineHeight: 16 }}>
+          {t(annual ? 'pw.disclosureAnnual' : 'pw.disclosureWeekly')}
         </Text>
 
         <View className="flex-row items-center justify-center mt-2.5" style={{ gap: 8 }}>
-          <Pressable onPress={restore} hitSlop={10} className="px-2 py-1"><Text className="text-sub dark:text-sub-d" style={{ fontSize: 12.5 }}>Restore</Text></Pressable>
+          <Pressable onPress={restore} hitSlop={10} className="px-2 py-1"><Text className="text-sub dark:text-sub-d" style={{ fontSize: 12.5 }}>{t('pw.restore')}</Text></Pressable>
           <Text className="text-sub dark:text-sub-d" style={{ fontSize: 12 }}>·</Text>
-          <Pressable onPress={() => Linking.openURL('https://example.com/terms')} hitSlop={10} className="px-2 py-1"><Text className="text-sub dark:text-sub-d" style={{ fontSize: 12.5 }}>Terms</Text></Pressable>
+          <Pressable onPress={() => Linking.openURL(TERMS_URL)} hitSlop={10} className="px-2 py-1"><Text className="text-sub dark:text-sub-d" style={{ fontSize: 12.5 }}>{t('pw.terms')}</Text></Pressable>
           <Text className="text-sub dark:text-sub-d" style={{ fontSize: 12 }}>·</Text>
-          <Pressable onPress={() => Linking.openURL('https://example.com/privacy')} hitSlop={10} className="px-2 py-1"><Text className="text-sub dark:text-sub-d" style={{ fontSize: 12.5 }}>Privacy</Text></Pressable>
+          <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} hitSlop={10} className="px-2 py-1"><Text className="text-sub dark:text-sub-d" style={{ fontSize: 12.5 }}>{t('pw.privacy')}</Text></Pressable>
         </View>
       </View>
     </Screen>

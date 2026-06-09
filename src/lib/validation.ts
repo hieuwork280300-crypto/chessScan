@@ -3,39 +3,63 @@
 // and replay stops there (a wrong move makes everything after it look illegal).
 
 import { Chess } from 'chess.js';
+import { posToFen } from '@/lib/board';
 import type { Ply, Position, Square } from '@/types/chess';
 import type { SheetMove } from '@/lib/recognition';
 
 // ── Position sanity check ─────────────────────────────────────────────────────
-// Catches common recognition mistakes (e.g. 3 knights, 2 kings, a pawn on rank 1)
-// so the user can fix them on the Confirm screen before analyzing.
-export interface PositionIssues { errors: string[]; warnings: string[] }
+// Catches recognition mistakes (3 knights, 2 kings, a pawn on rank 1, touching kings, the wrong
+// side left in check) so the user can fix them on the Confirm screen before analyzing. Messages
+// are returned as i18n codes (+ params) so the screen can render EN/VN.
+export interface PositionIssue { code: string; params?: Record<string, string | number> }
+export interface PositionIssues { errors: PositionIssue[]; warnings: PositionIssue[] }
 
-export function positionIssues(pos: Position): PositionIssues {
-  const errors: string[] = [];
-  const warnings: string[] = [];
+function fileIdx(sq: string): number { return sq.charCodeAt(0) - 97; }      // 'a'→0
+function rankIdx(sq: string): number { return parseInt(sq[1], 10) - 1; }     // '1'→0
+function adjacent(a: string, b: string): boolean {
+  return Math.max(Math.abs(fileIdx(a) - fileIdx(b)), Math.abs(rankIdx(a) - rankIdx(b))) === 1
+    || (fileIdx(a) === fileIdx(b) && rankIdx(a) === rankIdx(b)); // same square handled elsewhere
+}
+
+export function positionIssues(pos: Position, turn: 'w' | 'b' = 'w'): PositionIssues {
+  const errors: PositionIssue[] = [];
+  const warnings: PositionIssue[] = [];
   const values = Object.values(pos);
   const n = (color: 'w' | 'b', piece: string) => values.filter((p) => p === color + piece).length;
 
   for (const color of ['w', 'b'] as const) {
-    const name = color === 'w' ? 'White' : 'Black';
     const K = n(color, 'K'), Q = n(color, 'Q'), R = n(color, 'R'), B = n(color, 'B'), N = n(color, 'N'), P = n(color, 'P');
-    if (K === 0) errors.push(`No ${name} king`);
-    else if (K > 1) errors.push(`${K} ${name} kings — only one allowed`);
-    if (P > 8) errors.push(`${P} ${name} pawns — max 8`);
+    if (K === 0) errors.push({ code: 'issue.noKing', params: { side: color } });
+    else if (K > 1) errors.push({ code: 'issue.manyKings', params: { side: color, n: K } });
+    if (P > 8) errors.push({ code: 'issue.manyPawns', params: { side: color, n: P } });
     const total = K + Q + R + B + N + P;
-    if (total > 16) errors.push(`${name} has ${total} pieces — max 16`);
+    if (total > 16) errors.push({ code: 'issue.manyPieces', params: { side: color, n: total } });
     // Extra non-pawn pieces must come from promoted pawns; each needs a missing pawn.
     const extra = Math.max(0, Q - 1) + Math.max(0, R - 2) + Math.max(0, B - 2) + Math.max(0, N - 2);
-    if (extra > Math.max(0, 8 - P)) {
-      warnings.push(`${name} has too many of one piece type — likely a misread`);
-    }
+    if (extra > Math.max(0, 8 - P)) warnings.push({ code: 'issue.tooManyType', params: { side: color } });
   }
   for (const [sq, p] of Object.entries(pos)) {
     if (p[1] === 'P' && (sq[1] === '1' || sq[1] === '8')) {
-      errors.push(`A pawn is on ${sq} — pawns can’t be on rank 1 or 8`);
+      errors.push({ code: 'issue.pawnBackRank', params: { sq } });
     }
   }
+
+  // King adjacency (B5) — illegal if the two kings touch.
+  const wk = Object.keys(pos).find((s) => pos[s] === 'wK');
+  const bk = Object.keys(pos).find((s) => pos[s] === 'bK');
+  if (wk && bk && adjacent(wk, bk)) errors.push({ code: 'issue.kingsAdjacent' });
+
+  // Wrong side in check (B6) — if the side NOT to move is in check, the position is illegal and
+  // the engine will reject it. Detect by loading the placement with the opponent to move: if they
+  // come up in check, then in the real position they're checked while it isn't their turn.
+  if (!errors.length && wk && bk) {
+    try {
+      const c = new Chess();
+      c.load(posToFen(pos, turn === 'w' ? 'b' : 'w'));
+      if (c.inCheck()) errors.push({ code: 'issue.sideInCheck', params: { side: turn === 'w' ? 'b' : 'w' } });
+    } catch { /* unloadable placement — gross errors above already cover it */ }
+  }
+
   return { errors, warnings };
 }
 

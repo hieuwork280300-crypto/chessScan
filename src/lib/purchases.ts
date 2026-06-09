@@ -44,6 +44,19 @@ async function ensureConfigured(): Promise<boolean> {
 
 export const REAL_IAP_AVAILABLE = !IS_EXPO_GO && !!RC_KEY;
 
+// The local AsyncStorage stub is ONLY allowed in Expo Go (so the funnel is testable without a
+// native build). In ANY real build (dev/standalone) the stub is DISABLED: if RevenueCat keys are
+// missing we fail CLOSED (nobody is entitled, purchases error) instead of silently granting Pro
+// to everyone — which would happen if the owner shipped without configuring RevenueCat.
+const STUB_ALLOWED = IS_EXPO_GO;
+
+export class StoreNotConfiguredError extends Error {
+  constructor() {
+    super('In-app purchases are not configured. Set EXPO_PUBLIC_RC_* keys and use a dev/prod build.');
+    this.name = 'StoreNotConfiguredError';
+  }
+}
+
 export interface Plan {
   id: string;
   title: string;
@@ -85,7 +98,8 @@ async function packageForPlan(planId: string): Promise<any | null> {
 // Returns true if the user ends up entitled (purchased / already had it).
 export async function startTrial(planId: string): Promise<boolean> {
   if (!(await ensureConfigured())) {
-    await delay(900); // stub: simulate the StoreKit sheet
+    if (!STUB_ALLOWED) throw new StoreNotConfiguredError(); // real build w/o keys → fail loudly
+    await delay(900); // Expo Go stub: simulate the StoreKit sheet
     await setSubscribed(true);
     return true;
   }
@@ -104,6 +118,7 @@ export async function startTrial(planId: string): Promise<boolean> {
 
 export async function restorePurchases(): Promise<boolean> {
   if (!(await ensureConfigured())) {
+    if (!STUB_ALLOWED) throw new StoreNotConfiguredError();
     await delay(700);
     return loadSubscribed();
   }
@@ -112,7 +127,10 @@ export async function restorePurchases(): Promise<boolean> {
 }
 
 export async function isSubscribed(): Promise<boolean> {
-  if (!(await ensureConfigured())) return loadSubscribed();
+  if (!(await ensureConfigured())) {
+    // Expo Go: read the local stub flag. Real build w/o keys: fail closed (not entitled).
+    return STUB_ALLOWED ? loadSubscribed() : false;
+  }
   try {
     const customerInfo = await Purchases.getCustomerInfo();
     return hasPro(customerInfo);

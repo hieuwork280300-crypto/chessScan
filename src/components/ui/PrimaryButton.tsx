@@ -9,15 +9,17 @@ interface Props {
   onPress?: () => void;
   icon?: IconName;
   className?: string;
+  disabled?: boolean;
 }
 
-export function PrimaryButton({ children, onPress, icon, className = '' }: Props) {
+export function PrimaryButton({ children, onPress, icon, className = '', disabled = false }: Props) {
   return (
     <Pressable
-      onPress={onPress}
+      onPress={disabled ? undefined : onPress}
+      disabled={disabled}
       className={
         'w-full min-h-[52px] rounded-2xl bg-sage flex-row items-center justify-center gap-2 ' +
-        'active:opacity-90 ' + className
+        'active:opacity-90 ' + (disabled ? 'opacity-40 ' : '') + className
       }
       style={{
         shadowColor: C.sage, shadowOpacity: 0.34, shadowRadius: 22,
