@@ -17,6 +17,7 @@ import { useApp } from '@/lib/AppContext';
 import { computeLinePositions, fmtCp, fenToPos } from '@/lib/board';
 import { buildLines, GAME_PLIES } from '@/lib/mockData';
 import { sharePGN, copyText } from '@/lib/share';
+import { buildPGN } from '@/lib/pgn';
 import { useEngine } from '@/lib/engine/EngineProvider';
 import { getScan } from '@/lib/scanStore';
 import { fenAtPly } from '@/lib/validation';
@@ -210,8 +211,15 @@ export default function Review() {
     toast(ok ? t('gameReview.exported') : t('gameReview.exportFailed'));
   }
   async function share() {
-    await copyText(isSheet ? title : posFen);
-    toast(isSheet ? t('gameReview.linkCopied') : t('gameReview.fenCopied'));
+    // Sheet → copy the game PGN (paste into Lichess); position → copy the FEN. The old sheet path
+    // copied the title string, which was useless for sharing an actual game.
+    if (isSheet) {
+      await copyText(buildPGN(buildGame(meta)));
+      toast(t('gameReview.pgnCopiedLichess'));
+    } else {
+      await copyText(posFen);
+      toast(t('gameReview.fenCopied'));
+    }
   }
 
   return (
