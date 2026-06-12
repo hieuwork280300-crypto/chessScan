@@ -127,6 +127,14 @@ export default function ConfirmSheet() {
     setEditing(null);
   }
 
+  // Persist the edited/re-validated plies, then review. `plies` already stops at the first illegal
+  // move, so this doubles as the escape hatch: when a move can't be deciphered, the user can still
+  // review everything up to it instead of being blocked on the whole game.
+  function startReview() {
+    patchScan({ plies, cells });
+    router.push({ pathname: '/review', params: { mode: 'sheet' } });
+  }
+
   function Cell({ cell }: { cell?: ICell }) {
     if (!cell) return <View className="flex-1 min-h-[40px]" />;
     const bad = cell.flag === 'uncertain' || cell.flag === 'invalid';
@@ -229,19 +237,18 @@ export default function ConfirmSheet() {
       </View>
 
       <View className="px-6 border-t border-line dark:border-line-d" style={{ paddingTop: 12, paddingBottom: insets.bottom + 10 }}>
-        <PrimaryButton
-          onPress={() => {
-            // Persist the edited/re-validated plies so the review uses the full corrected game,
-            // not the original (possibly truncated) read from scan time.
-            patchScan({ plies, cells });
-            router.push({ pathname: '/review', params: { mode: 'sheet' } });
-          }}
-          icon="play"
-          disabled={hasIllegal}>
+        <PrimaryButton onPress={startReview} icon="play" disabled={hasIllegal}>
           {t('csheet.start')}
         </PrimaryButton>
         {hasIllegal && (
-          <Text className="text-center text-[12.5px] text-sub dark:text-sub-d mt-2">{t('csheet.fixFirst')}</Text>
+          <>
+            <Text className="text-center text-[12.5px] text-sub dark:text-sub-d mt-2">{t('csheet.fixFirst')}</Text>
+            {plies.length > 0 && (
+              <Pressable onPress={startReview} hitSlop={6} className="mt-2 h-9 items-center justify-center">
+                <Text className="text-sage text-[13.5px] font-semibold">{t('csheet.reviewValid', { n: plies.length })}</Text>
+              </Pressable>
+            )}
+          </>
         )}
       </View>
 
