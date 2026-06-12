@@ -2,10 +2,89 @@
 // truth for legality). Cascade-aware: the FIRST illegal move is flagged with legal suggestions
 // and replay stops there (a wrong move makes everything after it look illegal).
 
-import { Chess } from 'chess.js';
+import { Chess, type Move as CjsMove } from 'chess.js';
 import { posToFen } from '@/lib/board';
 import type { Ply, Position, Square } from '@/types/chess';
 import type { SheetMove } from '@/lib/recognition';
+
+// Score sheets are written in many languages. Russian "К" (Конь) and German "S" (Springer) both
+// mean Knight; German L/T/D = Bishop/Rook/Queen. A recognized or hand-typed move may use these
+// letters, and captures are sometimes written without "x". Try sensible variants, lowest-surprise
+// first (the move exactly as written), and let chess.js pick the one that's actually legal.
+const PIECE_ALIASES: Record<string, string> = { S: 'N', L: 'B', T: 'R', D: 'Q' };
+
+function moveVariants(raw: string): string[] {
+  const base = raw.trim().replace(/[+#!?]+$/, '');
+  if (!base) return [];
+  const heads = new Set<string>([base]);
+  const c0 = base[0];
+  const rest = base.slice(1);
+  if (c0 === 'K') heads.add('N' + rest); // Russian Конь reads like English King
+  const alias = PIECE_ALIASES[c0.toUpperCase()];
+  if (alias) heads.add(alias + rest);
+  const out = new Set<string>();
+  for (const h of heads) {
+    out.add(h);
+    if (h.includes('x')) out.add(h.replace('x', ''));
+    else {
+      const m = h.match(/^([NBRQK][a-h]?[1-8]?)([a-h][1-8])/);
+      if (m) out.add(`${m[1]}x${m[2]}${h.slice(m[0].length)}`);
+    }
+  }
+  return [...out];
+}
+
+const cleanSan = (s: string): string => s.trim().replace(/[+#!?]+$/, '');
+
+function levenshtein(a: string, b: string): number {
+  const m = a.length, n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+
+// Chess's tight rule structure is a free spell-checker: an illegal OCR read is often a 1-char slip
+// from a legal move ("Nf5"→"Nf3"). Pick the nearest legal move by edit distance, but ONLY when it's
+// confidently the right one — close enough AND clearly beating the runner-up — so we never silently
+// invent a different move. Ambiguous/far → return null and let the move stay flagged for the user.
+function nearestLegalMove(chess: Chess, raw: string): string | null {
+  const target = cleanSan(raw);
+  if (target.length < 2) return null;
+  const legal = chess.moves();
+  if (!legal.length) return null;
+  const scored = legal
+    .map((mv) => ({ mv, d: levenshtein(cleanSan(mv), target) }))
+    .sort((a, b) => a.d - b.d);
+  const best = scored[0];
+  const second = scored[1];
+  const len = Math.max(target.length, cleanSan(best.mv).length);
+  const maxDist = Math.max(1, Math.floor(len * 0.34)); // ~1 edit for short SAN, 2 for longer
+  if (best.d > maxDist) return null;                 // nothing close → don't guess
+  if (second && second.d - best.d < 1) return null;  // a tie → too ambiguous to auto-fix
+  return best.mv;
+}
+
+// Apply the first reading chess.js accepts (mutates the board on success). `corrected` = we had to
+// fuzzy-fix an illegal read to a legal move, so the caller should flag it for the user to verify.
+function resolveMove(chess: Chess, raw: string): { mv: CjsMove; corrected: boolean } | null {
+  for (const v of moveVariants(raw)) {
+    try { return { mv: chess.move(v), corrected: false }; } catch { /* try the next variant */ }
+  }
+  const guess = nearestLegalMove(chess, raw);
+  if (guess) {
+    try { return { mv: chess.move(guess), corrected: true }; } catch { /* shouldn't happen */ }
+  }
+  return null;
+}
 
 // ── Position sanity check ─────────────────────────────────────────────────────
 // Catches recognition mistakes (3 knights, 2 kings, a pawn on rank 1, touching kings, the wrong
@@ -63,7 +142,9 @@ export function positionIssues(pos: Position, turn: 'w' | 'b' = 'w'): PositionIs
   return { errors, warnings };
 }
 
-export type MoveFlag = 'ok' | 'uncertain' | 'invalid';
+// 'pending' = a recognized move after the first illegal one — can't be replayed/validated until
+// the earlier error is fixed, but still shown so the whole sheet is visible (not truncated).
+export type MoveFlag = 'ok' | 'uncertain' | 'invalid' | 'pending';
 
 export interface MoveCell {
   moveNumber: number;
@@ -107,9 +188,16 @@ export function validateSheet(moves: SheetMove[], uncertain: number[] = [], resu
     for (const side of ['w', 'b'] as const) {
       const san = side === 'w' ? m.white : m.black;
       if (!san) continue;
+      // Once we've hit an illegal move the position is unknown, so we can't replay further — but
+      // still list the remaining recognized moves (pending) so the whole sheet stays visible.
+      if (firstError !== null) {
+        cells.push({ moveNumber: m.moveNumber, side, san, flag: 'pending' });
+        continue;
+      }
       const flaggedUncertain = uncertain.includes(m.moveNumber);
-      try {
-        const mv = chess.move(san);
+      const res = resolveMove(chess, san);
+      if (res) {
+        const mv = res.mv;
         const ply: Ply = {
           from: mv.from as Square, to: mv.to as Square, san: mv.san, color: mv.color,
           name: friendlyName(mv.san, mv.piece, mv.to),
@@ -119,11 +207,11 @@ export function validateSheet(moves: SheetMove[], uncertain: number[] = [], resu
         if (mv.flags.includes('q')) ply.rook = mv.color === 'w' ? ['a1', 'd1'] : ['a8', 'd8'];
         if (mv.promotion) ply.promotion = mv.promotion;
         plies.push(ply);
-        cells.push({ moveNumber: m.moveNumber, side, san: mv.san, flag: flaggedUncertain ? 'uncertain' : 'ok' });
-      } catch {
+        // Auto-corrected reads are surfaced as 'uncertain' (amber) so the user can confirm the fix.
+        cells.push({ moveNumber: m.moveNumber, side, san: mv.san, flag: (res.corrected || flaggedUncertain) ? 'uncertain' : 'ok' });
+      } else {
         firstError = plies.length;
         cells.push({ moveNumber: m.moveNumber, side, san: san ?? '?', flag: 'invalid', suggest: chess.moves().slice(0, 3) });
-        return { plies, cells, firstError, result };
       }
     }
   }

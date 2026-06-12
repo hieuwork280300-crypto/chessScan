@@ -3,21 +3,41 @@
 // call). Falls back to the prototype mock otherwise so the flow runs without a key.
 
 import * as ImageManipulator from 'expo-image-manipulator';
-import { SCAN_FEN } from '@/constants/chess';
+import { Image } from 'react-native';
+import { FILES, SCAN_FEN } from '@/constants/chess';
 import { GAME_PLIES } from '@/lib/mockData';
-import type { Ply } from '@/types/chess';
+import type { Ply, Square } from '@/types/chess';
 
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
-// Flash on the free tier reads the board ~95% accurate with the square-by-square grid prompt
-// (Pro returns 429 on free keys). The accuracy win comes from the prompt, not the model.
 const MODEL_POSITION = 'gemini-2.5-flash';
 const MODEL_SHEET = 'gemini-2.5-flash';
 const endpoint = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+// Read twice, then choose the most structurally plausible complete position. Per-square voting
+// with only two reads is unsafe: every disagreement is a tie and previously favored the first
+// read, which could turn a useful second read into an empty board.
+const ENSEMBLE_TEMPS = [0, 0.3];
+
+// Abort a Gemini call that hangs (slow network / stuck request) instead of making the user wait.
+const REQUEST_TIMEOUT_MS = 30000;
+// Auto-retry transient failures (429 rate limits, 5xx, dropped connections) so the user doesn't
+// have to tap "Analyze" several times to get through.
+const MAX_RETRIES = 2;
+
+// Thinking budgets. Measured: on hard physical-board photos a bigger budget did NOT reliably
+// improve the read (Gemini Flash is the ceiling) but cost ~1-2s each, so position keeps a small
+// budget for silhouette/geometry reasoning. Score sheets benefit more (move-legality disambiguation).
+const POSITION_THINKING_BUDGET = 512;
+const SHEET_THINKING_BUDGET = 1024;
+
+// Progress stages surfaced to the loading UI so a multi-second analyze feels responsive.
+export type ScanStage = 'prepare' | 'read';
 
 export interface RecognizedPosition {
   fen: string;          // placement + turn (e.g. "…/… w - - 0 1")
   confidence: number;
   mock: boolean;
+  uncertainSquares: Square[]; // squares the ensemble didn't agree on — surface for review
   notes?: string;
 }
 export interface SheetMove { moveNumber: number; white?: string; black?: string }
@@ -29,19 +49,29 @@ export interface RecognizedSheet {
   mock: boolean;
 }
 
-const POSITION_PROMPT = `You are a world-class chess vision system. Identify the piece on EVERY one of the 64 squares of the chess board in this image (photo, screenshot, or paper diagram).
+const POSITION_PROMPT = `You are reading a real chess position from a photograph.
 
-Return ONLY JSON in exactly this shape:
-{ "board": [["..8 cells for rank 8.."], ["rank 7"], ["rank 6"], ["rank 5"], ["rank 4"], ["rank 3"], ["rank 2"], ["rank 1"]], "sideToMove": "w"|"b", "confidence": 0.0-1.0 }
+Identify every visible chess piece by the center of its BASE, not by its head or shadow.
+The photograph may contain perspective, unusual wooden pieces, glare, or a partially
+played game. Do not assume the normal starting position and do not invent hidden pieces.
 
-CRITICAL RULES:
-- board has 8 rows. board[0] = rank 8 (top, Black's back rank side), board[7] = rank 1 (White's back rank). Within each row the 8 cells go file a→h (left→right) as seen from White's side at the bottom.
-- Each cell is a 2-character code: color ("w" = the light/white pieces, "b" = the dark/black pieces) + piece ("K","Q","R","B","N","P"). An EMPTY square is the empty string "".
-- Inspect each square ONE BY ONE. In most real positions the MAJORITY of squares are EMPTY — never invent a piece on an empty square. Pawns sit on a single square; do not duplicate them.
-- Distinguish white vs black by piece COLOR (white/cream pieces = "w", black/dark pieces = "b"), not by which side of the board they're on.
-- ORIENTATION: the photo may be taken from Black's side, or rotated 90°/180°. FIRST work out which way is "up", then mentally rotate so White is at the bottom BEFORE filling the grid. Use printed coordinate labels (files a–h, ranks 1–8) on the board edge if visible; otherwise infer from the pieces. ALWAYS output board[0] = rank 8 with White at the bottom and the a-file on White's left — never output the board upside-down.
-- "sideToMove": "w" unless the position clearly indicates Black to move.
-- "confidence": 0.0-1.0 by image clarity.`;
+Return ONLY JSON:
+{
+  "orientation": "white-bottom" | "black-bottom" | "uncertain",
+  "pieces": [
+    { "square": "e1", "piece": "wK" }
+  ],
+  "sideToMove": "w",
+  "confidence": 0.0
+}
+
+Use only wK,wQ,wR,wB,wN,wP,bK,bQ,bR,bB,bN,bP.
+List occupied squares only, once each. Algebraic squares must describe the canonical
+position with White's home rank as rank 1, even if Black is nearest the camera.
+Count the visible piece bases before assigning squares. Distinguish the two colors by
+relative shade. A legal position has exactly one white king and one black king.
+If a piece identity is uncertain, make the best visual choice but do not add extra pieces.
+Do not include markdown or explanation.`;
 
 const SHEET_PROMPT = `You are an expert at reading chess score sheets (handwritten or printed). The sheet is a table with a move-number column and two move columns (White, then Black) per row. Many sheets split the game into two halves side by side (e.g. moves 1–20 on the left, 21–40 on the right) — read the LEFT block top-to-bottom first, then the RIGHT block, keeping move numbers in order.
 
@@ -49,7 +79,7 @@ Return ONLY JSON:
 { "moves": [{ "moveNumber": number, "white": string, "black": string }], "result": "1-0"|"0-1"|"1/2-1/2"|"*", "confidence": number, "uncertainMoves": number[] }
 
 CHESS NOTATION (SAN):
-- Pieces: K=King, Q=Queen, R=Rook, B=Bishop, N=Knight. A handwritten Knight may be written "N", "Kt", or look like "h". Pawn moves have NO piece letter (e.g. "e4", "exd5", "d8=Q").
+- Pieces: K=King, Q=Queen, R=Rook, B=Bishop, N=Knight. A handwritten Knight may be written "N", "Kt", or look like "h". NON-ENGLISH SHEETS: Russian players write "К" (and often a Latin "K") for the KNIGHT — if a move like "Kf3"/"Kd5" is only legal as a knight, it IS a knight (output "N"). German "S"=Knight, "L"=Bishop, "T"=Rook, "D"=Queen. Always OUTPUT standard English SAN (K is King only when it is genuinely a king move). Pawn moves have NO piece letter (e.g. "e4", "exd5", "d8=Q").
 - Files are lowercase a–h; ranks are 1–8. Capture = "x" (sometimes ":"). Check "+", mate "#". Promotion "=Q".
 - Castling: "O-O" / "0-0" / "o-o" = kingside; "O-O-O" / "0-0-0" = queenside.
 - Ignore annotation marks ("!", "?", "!?"), clock times, arrows and scribbles.
@@ -63,30 +93,122 @@ READING GUIDANCE (important for accuracy):
 
 const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-async function toBase64(uri: string): Promise<string> {
-  // Keep more detail for the board: larger + lighter compression than before.
+function getImageSize(uri: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    Image.getSize(
+      uri,
+      (width, height) => resolve({ width, height }),
+      (error) => reject(error),
+    );
+  });
+}
+
+async function toBase64(uri: string, maxWidth = 1280): Promise<string> {
+  // Score sheets pack ~40 moves of small handwriting into 4 columns — they need a much higher
+  // resolution than a board (8×8) to stay legible. Caller passes a larger maxWidth for sheets.
+  const { width } = await getImageSize(uri);
+  const actions: ImageManipulator.Action[] =
+    width > maxWidth ? [{ resize: { width: maxWidth } }] : [];
   const out = await ImageManipulator.manipulateAsync(
     uri,
-    [{ resize: { width: 1280 } }],
-    { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG, base64: true },
+    actions,
+    { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG, base64: true },
   );
   return out.base64 ?? '';
 }
 
-async function callGemini(model: string, prompt: string, base64: string): Promise<unknown> {
-  const res = await fetch(`${endpoint(model)}?key=${API_KEY}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: base64 } }] }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0 },
-    }),
-  });
-  if (!res.ok) throw new Error(`Gemini ${res.status}`);
-  const data = await res.json();
-  const text: string | undefined = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error('Gemini: empty response');
-  return JSON.parse(text);
+async function geminiOnce(model: string, prompt: string, base64: string, temperature: number, thinkingBudget: number): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${endpoint(model)}?key=${API_KEY}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: base64 } }] }],
+        generationConfig: {
+          responseMimeType: 'application/json', temperature,
+          thinkingConfig: { thinkingBudget },
+        },
+      }),
+    });
+    if (!res.ok) throw new Error(`Gemini ${res.status}`);
+    const data = await res.json();
+    const text: string | undefined = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error('Gemini: empty response');
+    return JSON.parse(text);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Retry transient failures (free-tier 429 rate limits, 5xx, dropped connections, the odd bad
+// JSON) with backoff — so the user doesn't have to mash the button. Total attempts = MAX_RETRIES+1.
+async function callGemini(model: string, prompt: string, base64: string, temperature = 0, thinkingBudget = 0): Promise<unknown> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      return await geminiOnce(model, prompt, base64, temperature, thinkingBudget);
+    } catch (e) {
+      lastErr = e;
+      // Don't retry 4xx (429 quota / 400 bad request) — a backoff window won't clear it, it just
+      // wastes time. Retry only genuinely transient failures (5xx, dropped connection, timeout).
+      if (/Gemini 4\d\d/.test(String(e)) || attempt >= MAX_RETRIES) break;
+      await delay(600 * (attempt + 1)); // 600ms, then 1200ms
+    }
+  }
+  throw lastErr;
+}
+
+// Normalize one grid cell to a canonical 2-char code ('wK') or '' for empty.
+function normCell(cell: unknown): string {
+  if (typeof cell !== 'string') return '';
+  const c = (cell ?? '').trim();
+  const normalized = c[0]?.toLowerCase() + c[1]?.toUpperCase();
+  return /^[wb][KQRBNP]$/.test(normalized) ? normalized : '';
+}
+
+// board[0] = rank 8, file 0 = 'a' → algebraic square.
+function squareAt(r: number, f: number): Square {
+  return (FILES[f] + (8 - r)) as Square;
+}
+
+function differingSquares(boards: string[][][]): Square[] {
+  const uncertain: Square[] = [];
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const values = boards.map((board) => board[r][f]);
+      if (new Set(values).size > 1) uncertain.push(squareAt(r, f));
+    }
+  }
+  return uncertain;
+}
+
+function boardAgreement(a: string[][], b: string[][]): {
+  occupied: number;
+  exact: number;
+} {
+  let occupiedUnion = 0;
+  let occupiedIntersection = 0;
+  let exactMatches = 0;
+
+  for (let rank = 0; rank < 8; rank++) {
+    for (let file = 0; file < 8; file++) {
+      const left = a[rank][file];
+      const right = b[rank][file];
+      if (!left && !right) continue;
+      occupiedUnion++;
+      if (left && right) occupiedIntersection++;
+      if (left && left === right) exactMatches++;
+    }
+  }
+
+  if (!occupiedUnion) return { occupied: 0, exact: 0 };
+  return {
+    occupied: occupiedIntersection / occupiedUnion,
+    exact: exactMatches / occupiedUnion,
+  };
 }
 
 // Convert an 8x8 grid (board[0]=rank8, file a→h) into a FEN placement field.
@@ -95,8 +217,8 @@ function gridToFen(board: string[][], turn: 'w' | 'b'): string {
     let s = '';
     let empty = 0;
     for (let f = 0; f < 8; f++) {
-      const cell = (row[f] ?? '').trim();
-      if (!cell || cell.length < 2) {
+      const cell = normCell(row[f]);
+      if (!cell) {
         empty++;
       } else {
         if (empty) { s += empty; empty = 0; }
@@ -112,24 +234,169 @@ function gridToFen(board: string[][], turn: 'w' | 'b'): string {
   return `${ranks.join('/')} ${turn} - - 0 1`;
 }
 
-export async function recognizePosition(imageUri?: string): Promise<RecognizedPosition> {
-  if (!API_KEY || !imageUri) {
-    await delay(1000);
-    return { fen: `${SCAN_FEN} w - - 0 1`, confidence: 0.6, mock: true };
-  }
-  const base64 = await toBase64(imageUri);
-  const x = (await callGemini(MODEL_POSITION, POSITION_PROMPT, base64)) as {
-    board?: string[][]; sideToMove?: string; fen?: string; confidence?: number;
-  };
-  const turn: 'w' | 'b' = x?.sideToMove === 'b' ? 'b' : 'w';
-  let fen: string | undefined;
-  if (Array.isArray(x?.board) && x.board.length >= 8) fen = gridToFen(x.board, turn);
-  else if (typeof x?.fen === 'string') fen = x.fen; // tolerate models that return FEN directly
-  if (!fen) throw new Error('Gemini: bad position shape');
-  return { fen, confidence: typeof x?.confidence === 'number' ? x.confidence : 0.7, mock: false };
+interface PieceResponse {
+  square?: unknown;
+  piece?: unknown;
 }
 
-export async function recognizeScoreSheet(imageUri?: string): Promise<RecognizedSheet> {
+interface PositionResponse {
+  pieces?: PieceResponse[];
+  board?: unknown[][];
+  sideToMove?: string;
+  fen?: string;
+  confidence?: number;
+}
+
+function boardFromPieces(pieces: PieceResponse[] | undefined): string[][] {
+  const board = Array.from({ length: 8 }, () => Array<string>(8).fill(''));
+
+  for (const item of pieces ?? []) {
+    if (typeof item.square !== 'string') continue;
+    const square = item.square.toLowerCase();
+    const piece = normCell(item.piece);
+    if (!/^[a-h][1-8]$/.test(square) || !piece) continue;
+
+    const file = FILES.findIndex((candidate) => candidate === square[0]);
+    const rank = Number(square[1]);
+    board[8 - rank][file] = piece;
+  }
+
+  return board;
+}
+
+function normalizedBoard(read: PositionResponse): string[][] | null {
+  if (Array.isArray(read.pieces)) {
+    return boardFromPieces(read.pieces);
+  }
+
+  if (Array.isArray(read.board) && read.board.length >= 8) {
+    return Array.from({ length: 8 }, (_, rank) =>
+      Array.from({ length: 8 }, (_, file) => normCell(read.board?.[rank]?.[file])),
+    );
+  }
+
+  return null;
+}
+
+interface BoardQuality {
+  score: number;
+  pieceCount: number;
+  whiteKings: number;
+  blackKings: number;
+}
+
+function scoreBoard(board: string[][]): BoardQuality {
+  let score = 0;
+  let pieceCount = 0;
+  let whiteKings = 0;
+  let blackKings = 0;
+  let whitePieces = 0;
+  let blackPieces = 0;
+  let whitePawns = 0;
+  let blackPawns = 0;
+
+  for (let rank = 0; rank < 8; rank++) {
+    for (const piece of board[rank]) {
+      if (!piece) continue;
+      pieceCount++;
+      if (piece[0] === 'w') whitePieces++;
+      if (piece[0] === 'b') blackPieces++;
+      if (piece === 'wK') whiteKings++;
+      if (piece === 'bK') blackKings++;
+      if (piece === 'wP') whitePawns++;
+      if (piece === 'bP') blackPawns++;
+      if ((piece === 'wP' || piece === 'bP') && (rank === 0 || rank === 7)) {
+        score -= 20;
+      }
+    }
+  }
+
+  score += pieceCount >= 2 && pieceCount <= 32 ? 15 : -100;
+  score += whiteKings === 1 ? 100 : -100 * Math.max(1, whiteKings);
+  score += blackKings === 1 ? 100 : -100 * Math.max(1, blackKings);
+  score += whitePieces <= 16 ? 10 : -20 * (whitePieces - 16);
+  score += blackPieces <= 16 ? 10 : -20 * (blackPieces - 16);
+  score += whitePawns <= 8 ? 5 : -15 * (whitePawns - 8);
+  score += blackPawns <= 8 ? 5 : -15 * (blackPawns - 8);
+
+  return { score, pieceCount, whiteKings, blackKings };
+}
+
+export async function recognizePosition(imageUri?: string, onStage?: (s: ScanStage) => void): Promise<RecognizedPosition> {
+  if (!API_KEY || !imageUri) {
+    await delay(1000);
+    return { fen: `${SCAN_FEN} w - - 0 1`, confidence: 0.6, mock: true, uncertainSquares: [] };
+  }
+  onStage?.('prepare');
+  const base64 = await toBase64(imageUri, 1600); // encode once, reuse across the ensemble
+  onStage?.('read');
+  const settled = await Promise.allSettled(
+    ENSEMBLE_TEMPS.map((temp) =>
+      callGemini(
+        MODEL_POSITION,
+        POSITION_PROMPT,
+        base64,
+        temp,
+        POSITION_THINKING_BUDGET,
+      ),
+    ),
+  );
+  const reads = settled
+    .filter((s): s is PromiseFulfilledResult<unknown> => s.status === 'fulfilled')
+    .map((s) => s.value as PositionResponse);
+  if (!reads.length) throw new Error('Gemini: all reads failed');
+
+  const candidates = reads
+    .map((read) => {
+      const board = normalizedBoard(read);
+      return board ? { read, board, quality: scoreBoard(board) } : null;
+    })
+    .filter(
+      (
+        candidate,
+      ): candidate is {
+        read: PositionResponse;
+        board: string[][];
+        quality: BoardQuality;
+      } => candidate !== null,
+    )
+    .sort((a, b) => b.quality.score - a.quality.score);
+
+  if (candidates.length < ENSEMBLE_TEMPS.length) {
+    throw new Error('Gemini: not enough independent position reads');
+  }
+
+  const best = candidates[0];
+  if (best.quality.whiteKings !== 1 || best.quality.blackKings !== 1) {
+    throw new Error('Gemini: could not identify both kings');
+  }
+
+  const uncertain = differingSquares(candidates.map(({ board }) => board));
+  const agreement = boardAgreement(candidates[0].board, candidates[1].board);
+  if (
+    uncertain.length > 16 ||
+    agreement.occupied < 0.55 ||
+    agreement.exact < 0.4
+  ) {
+    throw new Error('Gemini: position reads disagree too much');
+  }
+
+  const turn: 'w' | 'b' = best.read.sideToMove === 'b' ? 'b' : 'w';
+  const reportedConfidence =
+    typeof best.read.confidence === 'number'
+      ? Math.max(0, Math.min(1, best.read.confidence))
+      : 0.7;
+  const measuredConfidence = (agreement.occupied + agreement.exact) / 2;
+
+  return {
+    fen: gridToFen(best.board, turn),
+    confidence: +Math.min(reportedConfidence, measuredConfidence).toFixed(2),
+    mock: false,
+    uncertainSquares: uncertain,
+  };
+}
+
+export async function recognizeScoreSheet(imageUri?: string, onStage?: (s: ScanStage) => void): Promise<RecognizedSheet> {
   if (!API_KEY || !imageUri) {
     await delay(1200);
     const moves: SheetMove[] = [];
@@ -138,8 +405,10 @@ export async function recognizeScoreSheet(imageUri?: string): Promise<Recognized
     }
     return { moves, result: '*', uncertain: [3, 7], confidence: 0.6, mock: true };
   }
-  const base64 = await toBase64(imageUri);
-  const x = (await callGemini(MODEL_SHEET, SHEET_PROMPT, base64)) as {
+  onStage?.('prepare');
+  const base64 = await toBase64(imageUri, 2400); // sheets need high res for small handwriting
+  onStage?.('read');
+  const x = (await callGemini(MODEL_SHEET, SHEET_PROMPT, base64, 0, SHEET_THINKING_BUDGET)) as {
     moves?: SheetMove[]; result?: string; uncertainMoves?: number[]; confidence?: number;
   };
   if (!x || !Array.isArray(x.moves)) throw new Error('Gemini: bad sheet shape');

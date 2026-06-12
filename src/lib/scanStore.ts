@@ -1,8 +1,9 @@
 // Lightweight in-memory store for the current scan, passed across the capture → confirm →
 // review screens (navigation is immediate, so a module store is enough; no persistence).
 
-import type { Ply, ReviewMode } from '@/types/chess';
+import type { Ply, ReviewMode, Square } from '@/types/chess';
 import type { MoveCell } from '@/lib/validation';
+import type { SheetMove } from '@/lib/recognition';
 
 export interface ScanState {
   mode: ReviewMode;
@@ -11,11 +12,15 @@ export interface ScanState {
   fen?: string;          // full FEN (placement + turn …)
   confidence?: number;
   mock?: boolean;
+  uncertainSquares?: Square[]; // squares the recognition ensemble disagreed on
+
   // score-sheet scan
   plies?: Ply[];         // validated game moves
   cells?: MoveCell[];    // per-move flags for the confirm grid
   firstError?: number | null;
   result?: string;
+  sheetMoves?: SheetMove[];    // raw recognized moves — editable + re-validatable in confirm-sheet
+  uncertainMoves?: number[];   // OCR-flagged move numbers (amber)
 }
 
 let current: ScanState | null = null;
