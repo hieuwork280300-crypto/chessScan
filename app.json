@@ -8,7 +8,6 @@
     "scheme": "chessscan",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
       "supportsTablet": true,
       "bundleIdentifier": "com.chessscan.app"
     },
@@ -38,8 +37,24 @@
           }
         }
       ],
-      ["expo-camera", { "cameraPermission": "Allow Chess Scan to use the camera to scan boards and score sheets." }],
-      ["expo-image-picker", { "photosPermission": "Allow Chess Scan to pick a chess photo from your library." }]
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Chess Scan to use the camera to scan boards and score sheets."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Chess Scan to pick a chess photo from your library."
+        }
+      ],
+      [
+        "react-native-document-scanner-plugin",
+        {
+          "cameraPermission": "Allow Chess Scan to use the camera to scan and auto-crop boards and score sheets."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
