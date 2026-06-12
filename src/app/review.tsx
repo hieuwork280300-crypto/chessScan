@@ -17,7 +17,6 @@ import { useApp } from '@/lib/AppContext';
 import { computeLinePositions, fmtCp, fenToPos } from '@/lib/board';
 import { buildLines, GAME_PLIES } from '@/lib/mockData';
 import { sharePGN, copyText } from '@/lib/share';
-import { openInLichess } from '@/lib/lichess';
 import { useEngine } from '@/lib/engine/EngineProvider';
 import { getScan } from '@/lib/scanStore';
 import { fenAtPly } from '@/lib/validation';
@@ -43,7 +42,7 @@ function PVRow({ line, selected, badge, onSelect }: {
   return (
     <Pressable
       onPress={onSelect}
-      className={'px-3 py-2.5 border-l-[3px] ' +
+      className={'flex-1 justify-center px-3 py-3 border-l-[3px] ' +
         (selected ? 'bg-sage/10 border-sage' : 'bg-card dark:bg-card-d border-transparent')}>
       <View className="flex-row items-center gap-2.5">
         <Text className={'w-[44px] text-[14px] font-bold ' + (evalPos ? 'text-sage' : 'text-sub dark:text-sub-d')} style={{ fontVariant: ['tabular-nums'] }}>
@@ -80,9 +79,9 @@ function NavBtn({ icon, label, onPress, disabled }: { icon: IconName; label: str
 function ActionBtn({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   const { dark } = useApp();
   return (
-    <Pressable onPress={onPress} className="h-11 flex-1 rounded-2xl flex-row items-center justify-center gap-1.5 bg-card dark:bg-card-d border border-line dark:border-line-d">
-      <Icon name={icon} size={17} color={ink(dark)} />
-      <Text className="text-[12px] font-medium text-ink dark:text-ink-d">{label}</Text>
+    <Pressable onPress={onPress} className="h-11 flex-1 rounded-2xl flex-row items-center justify-center gap-1 px-1 bg-card dark:bg-card-d border border-line dark:border-line-d">
+      <Icon name={icon} size={16} color={ink(dark)} />
+      <Text numberOfLines={1} className="text-[12px] font-medium text-ink dark:text-ink-d">{label}</Text>
     </Pressable>
   );
 }
@@ -214,10 +213,6 @@ export default function Review() {
     await copyText(isSheet ? title : posFen);
     toast(isSheet ? t('gameReview.linkCopied') : t('gameReview.fenCopied'));
   }
-  async function openLichess() {
-    const how = await openInLichess(isSheet ? { game: buildGame(meta) } : { fen: posFen });
-    if (how === 'pgn') toast(t('gameReview.pgnCopiedLichess'));
-  }
 
   return (
     <Screen edges={{ top: true, bottom: false }}>
@@ -270,35 +265,28 @@ export default function Review() {
         </View>
       </View>
 
-      {/* multi-PV */}
-      <ScrollView className="flex-1 px-4 pt-3" showsVerticalScrollIndicator={false}>
+      {/* multi-PV — fills the space between the nav and the action buttons */}
+      <View className="flex-1 px-4 pt-3 pb-3">
         {analyzing && (
           <View className="flex-row items-center gap-2 pb-2 px-1">
             <ActivityIndicator size="small" color={C.sage} />
             <Text className="text-[12px] text-sub dark:text-sub-d">Analyzing…</Text>
           </View>
         )}
-        <View className="rounded-[12px] overflow-hidden border border-line dark:border-line-d">
+        <View className="flex-1 rounded-[12px] overflow-hidden border border-line dark:border-line-d">
           {lines.map((l, i) => (
-            <View key={i} className={i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : ''}>
+            <View key={i} className={'flex-1 ' + (i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : '')}>
               <PVRow line={l} selected={sel === i} badge={i === 0 ? (l.badge || 'best') : null} onSelect={() => selectLine(i)} />
             </View>
           ))}
         </View>
-        {/* Open in Lichess — don't trap the game inside the app (competitor parity) */}
-        <Pressable
-          onPress={openLichess}
-          className="mt-3 flex-row items-center justify-center gap-2 h-11 rounded-xl border border-line dark:border-line-d active:opacity-80">
-          <Icon name="externalLink" size={16} color={C.sage} />
-          <Text className="text-[14px] font-semibold text-sage">{t('gameReview.openLichess')}</Text>
-        </Pressable>
-        <View className="h-3" />
-      </ScrollView>
+      </View>
 
       {/* bottom actions */}
       <View className="px-4 flex-row gap-2 border-t border-line dark:border-line-d" style={{ paddingTop: 10, paddingBottom: insets.bottom + 10 }}>
         {isSheet ? (
           <>
+            <ActionBtn icon="scan" label={t('gameReview.newScan')} onPress={() => router.push({ pathname: '/camera', params: { mode: 'sheet' } })} />
             <ActionBtn icon="bookmark" label={t('gameReview.save')} onPress={() => setShowSave(true)} />
             <ActionBtn icon="share" label={t('gameReview.share')} onPress={share} />
             <ActionBtn icon="fileDown" label={t('gameReview.exportPgn')} onPress={exportPgn} />

@@ -43,6 +43,11 @@ export default function ConfirmPosition() {
   const [turn, setTurn] = useState<'w' | 'b'>(() => (initialFen().split(' ')[1] === 'b' ? 'b' : 'w'));
   const [sel, setSel] = useState<Square | null>(null);
   const [brush, setBrush] = useState<Brush | null>(null);
+  // Squares the recognition ensemble flagged — shown amber until the user touches them.
+  const [suspect, setSuspect] = useState<Square[]>(() => getScan()?.uncertainSquares ?? []);
+
+  const clearSuspect = (...sqs: Square[]) =>
+    setSuspect((s) => (s.length ? s.filter((q) => !sqs.includes(q)) : s));
 
   function onSquare(sq: Square) {
     if (brush) {
@@ -52,6 +57,7 @@ export default function ConfirmPosition() {
         else np[sq] = brush;
         return np;
       });
+      clearSuspect(sq);
       return;
     }
     // move mode
@@ -63,6 +69,7 @@ export default function ConfirmPosition() {
         delete np[sel];
         return np;
       });
+      clearSuspect(sel, sq);
       setSel(null);
     } else if (pos[sq]) {
       setSel(sq);
@@ -109,8 +116,15 @@ export default function ConfirmPosition() {
         </View>
 
         <View className="items-center">
-          <Board position={pos} size={300} selected={sel} dark={dark} onSquarePress={onSquare} />
+          <Board position={pos} size={300} selected={sel} highlight={suspect} dark={dark} onSquarePress={onSquare} />
         </View>
+
+        {suspect.length > 0 && (
+          <View className="flex-row items-center justify-center gap-1.5 mt-2.5">
+            <View style={{ width: 11, height: 11, borderRadius: 3, backgroundColor: C.amber, opacity: 0.4 }} />
+            <Text className="text-[12.5px] text-sub dark:text-sub-d">{t('cpos.suspectHint', { n: suspect.length })}</Text>
+          </View>
+        )}
 
         {(issues.errors.length > 0 || issues.warnings.length > 0) && (
           <View

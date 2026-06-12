@@ -1,8 +1,9 @@
-// Camera — live preview, capture or pick from gallery, then recognize → confirm screen.
-// Recognition is mocked until a Gemini key is wired (see lib/recognition.ts).
+// Camera — live preview, capture or pick from gallery, then ALWAYS hand off to the crop screen
+// (drag the 4 corners + preview) before recognition. One uniform flow for both scan types and
+// both sources; recognition happens in lib/scanFlow via the crop screen.
 
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
@@ -10,9 +11,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
-import { recognizePosition, recognizeScoreSheet } from '@/lib/recognition';
-import { validateSheet } from '@/lib/validation';
-import { setScan, clearScan } from '@/lib/scanStore';
 import { useApp } from '@/lib/AppContext';
 import { C } from '@/constants/colors';
 
@@ -39,42 +37,31 @@ export default function Camera() {
   const cameraRef = useRef<CameraView>(null);
   const [busy, setBusy] = useState(false);
 
-  async function recognizeAndGo(uri?: string) {
+  // Every source (capture + gallery) routes through the crop screen → analyze. Same for both modes.
+  function toCrop(uri: string, w?: number, h?: number) {
+    router.push({
+      pathname: '/crop',
+      params: { uri, mode: isSheet ? 'sheet' : 'position', w: String(w ?? 0), h: String(h ?? 0) },
+    });
+  }
+
+  async function capture() {
+    if (busy) return;
     setBusy(true);
     try {
-      if (isSheet) {
-        const r = await recognizeScoreSheet(uri);
-        const v = validateSheet(r.moves, r.uncertain, r.result);
-        setScan({ mode: 'sheet', imageUri: uri, plies: v.plies, cells: v.cells, firstError: v.firstError, result: r.result, mock: r.mock, confidence: r.confidence });
-        router.replace('/confirm-sheet');
-      } else {
-        const r = await recognizePosition(uri);
-        setScan({ mode: 'position', imageUri: uri, fen: r.fen, confidence: r.confidence, mock: r.mock });
-        router.replace('/confirm-position');
-      }
-    } catch {
-      // Drop any half/stale scan so a later attempt can't load this failed one's leftovers.
-      clearScan();
-      Alert.alert(t('cam.errTitle'), t('cam.errBody'), [{ text: 'OK' }]);
+      const photo = await cameraRef.current?.takePictureAsync({ quality: 1 });
+      if (photo?.uri) toCrop(photo.uri, photo.width, photo.height);
     } finally {
       setBusy(false);
     }
   }
 
-  async function capture() {
-    if (busy) return;
-    const photo = await cameraRef.current?.takePictureAsync({ quality: 0.7 });
-    await recognizeAndGo(photo?.uri);
-  }
-
   async function pickGallery() {
     if (busy) return;
-    // Let the user crop tight to the board before recognition (a square crop maps 1:1 to the
-    // 8x8 grid → noticeably better reads). Sheets aren't square, so skip the forced crop there.
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: 'images', quality: 0.7, allowsEditing: !isSheet, aspect: [1, 1],
-    });
-    if (!res.canceled) await recognizeAndGo(res.assets[0]?.uri);
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1 });
+    if (res.canceled) return;
+    const a = res.assets[0];
+    if (a?.uri) toCrop(a.uri, a.width, a.height);
   }
 
   // permission states
@@ -122,6 +109,13 @@ export default function Camera() {
           <View className="w-11" />
         </View>
 
+        {/* reliability tip — physical photos are best straight-down; screenshots are most accurate */}
+        <View className="items-center px-6 mt-2.5">
+          <Text className="text-white/85 text-[12.5px] text-center px-3 py-1.5 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}>
+            {isSheet ? t('cam.tipSheet') : t('cam.tipBoard')}
+          </Text>
+        </View>
+
         {/* bottom controls */}
         <View className="absolute left-0 right-0 flex-row items-center justify-around px-8" style={{ bottom: insets.bottom + 20 }}>
           <Pressable onPress={pickGallery} className="w-12 h-12 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}>
@@ -139,7 +133,6 @@ export default function Camera() {
       {busy && (
         <View className="absolute inset-0 items-center justify-center" style={{ backgroundColor: 'rgba(8,9,11,0.7)' }}>
           <ActivityIndicator color={C.sage} size="large" />
-          <Text className="text-white text-[15px] font-medium mt-3">{t('cam.recognizing')}</Text>
         </View>
       )}
     </View>

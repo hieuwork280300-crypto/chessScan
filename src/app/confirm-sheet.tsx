@@ -1,13 +1,17 @@
-// Confirm Sheet — review the recognized game (validated by chess.js). Uncertain OCR = amber,
-// illegal = red with legal suggestions (cascade-aware: only the first illegal is real). Once
-// no unresolved illegal moves remain, start the review.
+// Confirm Sheet — review the recognized game (validated by chess.js). Moves are EDITABLE: tap the
+// pencil on any cell to retype it; the whole sheet re-validates on every edit (so fixing an early
+// misread cascades and un-flags the rest). Uncertain OCR = amber, illegal = red with suggestions,
+// 'pending' (after the first illegal) = greyed. Paged (not one long scroll), per the design.
 
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Image } from 'expo-image';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
 import { Screen } from '@/components/ui/Screen';
+import { ZoomableImage } from '@/components/ZoomableImage';
 import { TextLink } from '@/components/ui/TextLink';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { SettingsButton } from '@/components/ui/SettingsButton';
@@ -17,40 +21,49 @@ import { useApp } from '@/lib/AppContext';
 import { computeLinePositions, fenToPos } from '@/lib/board';
 import { STD_FEN } from '@/constants/chess';
 import { GAME_PLIES } from '@/lib/mockData';
-import { getScan } from '@/lib/scanStore';
-import { C } from '@/constants/colors';
+import { getScan, patchScan } from '@/lib/scanStore';
+import { validateSheet } from '@/lib/validation';
+import { C, sub as subColor } from '@/constants/colors';
+import type { SheetMove } from '@/lib/recognition';
 import type { MoveCell } from '@/lib/validation';
 import type { Ply } from '@/types/chess';
 
-// When opened without a scan (e.g. deep link), build a demo from the mock game.
-function fallbackCells(plies: Ply[]): MoveCell[] {
-  const cells: MoveCell[] = [];
-  let n = 1;
-  let side: 'w' | 'b' = 'w';
-  for (const p of plies) {
-    const uncertain = (n === 2 && side === 'w') || (n === 4 && side === 'b');
-    cells.push({ moveNumber: n, side, san: p.san, flag: uncertain ? 'uncertain' : 'ok' });
-    if (side === 'w') side = 'b';
-    else { side = 'w'; n += 1; }
-  }
-  return cells;
-}
+const ROW_H = 50; // approx height of one move row (dp) — used to fit a page to the screen
 
 interface ICell extends MoveCell { idx: number }
 interface Row { n: number; w?: ICell; b?: ICell }
 
+// Demo fallback (deep-linked without a scan): pair the mock plies into move rows.
+function pliesToMoves(plies: Ply[]): SheetMove[] {
+  const out: SheetMove[] = [];
+  for (let i = 0; i < plies.length; i += 2) {
+    out.push({ moveNumber: i / 2 + 1, white: plies[i]?.san, black: plies[i + 1]?.san });
+  }
+  return out;
+}
+
 export default function ConfirmSheet() {
   const { dark, t } = useApp();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
 
-  const { plies, cells } = useMemo(() => {
+  const init = useMemo(() => {
     const s = getScan();
-    const p = s?.mode === 'sheet' && s.plies?.length ? s.plies : GAME_PLIES;
-    const c = s?.mode === 'sheet' && s.cells?.length ? s.cells : fallbackCells(p);
-    return { plies: p, cells: c };
+    if (s?.mode === 'sheet' && s.sheetMoves?.length) return { moves: s.sheetMoves, uncertain: s.uncertainMoves ?? [] };
+    return { moves: pliesToMoves(GAME_PLIES), uncertain: [2, 4] };
   }, []);
+  // Original capture (kept in the scan store) — shown next to the read moves so the user can
+  // eyeball the source. Absent for manual/demo entry, where we fall back to the board-only layout.
+  const imageUri = useMemo(() => getScan()?.imageUri ?? null, []);
 
+  // Editable source of truth → everything below re-derives from it on each edit.
+  const [moves, setMoves] = useState<SheetMove[]>(init.moves);
+  // OCR-uncertain move numbers (amber). Stateful so editing a row clears its flag — the user has
+  // now reviewed it; otherwise a re-validated move would stay amber and an edit would look ignored.
+  const [uncertain, setUncertain] = useState<number[]>(init.uncertain);
+  const { plies, cells } = useMemo(() => validateSheet(moves, uncertain), [moves, uncertain]);
   const positions = useMemo(() => computeLinePositions(fenToPos(STD_FEN), plies), [plies]);
+
   const rows = useMemo<Row[]>(() => {
     const map = new Map<number, Row>();
     cells.forEach((c, idx) => {
@@ -61,36 +74,82 @@ export default function ConfirmSheet() {
     return [...map.values()];
   }, [cells]);
 
-  const [cursor, setCursor] = useState(() => Math.max(0, plies.length - 1));
-  const [resolved, setResolved] = useState<Set<number>>(() => new Set());
-  const [popupIdx, setPopupIdx] = useState<number | null>(null);
+  // Rows per page are derived from the measured grid height so a page always fits without scrolling.
+  const [gridH, setGridH] = useState(0);
+  const perPage = gridH > 0 ? Math.max(4, Math.floor(gridH / ROW_H)) : 8;
+  const totalPages = Math.max(1, Math.ceil(rows.length / perPage));
+  const [page, setPage] = useState(0);
+  const safePage = Math.min(page, totalPages - 1);
+  const pageRows = rows.slice(safePage * perPage, (safePage + 1) * perPage);
 
-  const needsAttention = cells.filter((c, i) => c.flag !== 'ok' && !resolved.has(i));
-  const hasIllegal = cells.some((c, i) => c.flag === 'invalid' && !resolved.has(i));
-  const popupCell = popupIdx != null ? cells[popupIdx] : null;
+  const [cursor, setCursor] = useState(() => Math.max(0, plies.length - 1));
+  const [editing, setEditing] = useState<ICell | null>(null);
+  const [draft, setDraft] = useState('');
+  const [inspecting, setInspecting] = useState(false);
+
+  const needsAttention = cells.filter((c) => c.flag === 'uncertain' || c.flag === 'invalid');
+  const hasIllegal = cells.some((c) => c.flag === 'invalid');
   const cursorPly = plies[Math.min(cursor, plies.length - 1)];
+
+  // Two square tiles (board + original) side by side when we have the photo.
+  const tileSize = Math.min(176, Math.floor((width - 48 - 12) / 2));
+  const boardPos = positions[Math.min(cursor + 1, positions.length - 1)];
+  const boardArrows = cursorPly ? [{ from: cursorPly.from, to: cursorPly.to, width: 6 }] : null;
+  const statusBlock = (
+    <>
+      <Text className="text-[16px] font-semibold text-ink dark:text-ink-d">{cursorPly?.name ?? cursorPly?.san ?? '—'}</Text>
+      {needsAttention.length > 0 ? (
+        <View className="mt-1.5 flex-row items-start gap-1.5">
+          <View className="w-2 h-2 rounded-full bg-amber mt-1.5" />
+          <Text className="text-[13px] text-amber font-medium flex-1">{t('csheet.needAttention', { n: needsAttention.length })}</Text>
+        </View>
+      ) : (
+        <View className="mt-1.5 flex-row items-center gap-1.5">
+          <Icon name="check" size={15} strokeWidth={2} color={C.sage} />
+          <Text className="text-[13px] text-sub dark:text-sub-d flex-1">{t('csheet.allClear')}</Text>
+        </View>
+      )}
+    </>
+  );
+
+  function openEdit(cell: ICell) {
+    setEditing(cell);
+    setDraft(cell.san === '?' ? '' : cell.san);
+    if (cell.idx < plies.length) setCursor(cell.idx);
+  }
+  function saveEdit() {
+    if (!editing) return;
+    const v = draft.trim();
+    const key = editing.side === 'w' ? 'white' : 'black';
+    const num = editing.moveNumber;
+    setMoves((prev) => prev.map((m) => (m.moveNumber === num ? { ...m, [key]: v } : m)));
+    setUncertain((prev) => prev.filter((n) => n !== num)); // edited = reviewed → drop the amber flag
+    setEditing(null);
+  }
 
   function Cell({ cell }: { cell?: ICell }) {
     if (!cell) return <View className="flex-1 min-h-[40px]" />;
-    const bad = cell.flag !== 'ok' && !resolved.has(cell.idx);
-    const illegal = cell.flag === 'invalid' && !resolved.has(cell.idx);
+    const bad = cell.flag === 'uncertain' || cell.flag === 'invalid';
+    const illegal = cell.flag === 'invalid';
+    const pending = cell.flag === 'pending';
     const legal = cell.idx < plies.length;
     const active = legal && cursor === cell.idx;
     return (
-      <Pressable
-        onPress={() => {
-          if (illegal) setPopupIdx(cell.idx);
-          else if (legal) { setCursor(cell.idx); setPopupIdx(null); }
-        }}
-        className={'flex-1 min-h-[40px] pl-3 pr-2 rounded-lg flex-row items-center ' +
-          (active ? 'bg-sage/15' : bad ? 'bg-amber/10' : '')}>
-        <Text
-          className={'text-[16px] font-medium ' + (active ? 'text-sage' : 'text-ink dark:text-ink-d') + (illegal ? ' underline' : '')}
-          style={{ fontVariant: ['tabular-nums'] }}>
-          {cell.san}
-        </Text>
-        {bad && <View className="ml-auto w-2 h-2 rounded-full bg-amber" />}
-      </Pressable>
+      <View className={'flex-1 flex-row items-center min-h-[40px] rounded-lg ' + (active ? 'bg-sage/15' : bad ? 'bg-amber/10' : '')}>
+        <Pressable
+          onPress={() => (legal ? setCursor(cell.idx) : openEdit(cell))}
+          className="flex-1 flex-row items-center pl-3 min-h-[40px]">
+          <Text
+            className={'text-[16px] font-medium ' + (active ? 'text-sage' : pending ? 'text-sub dark:text-sub-d' : 'text-ink dark:text-ink-d') + (illegal ? ' underline' : '')}
+            style={{ fontVariant: ['tabular-nums'] }}>
+            {cell.san}
+          </Text>
+          {bad && <View className="ml-1.5 w-2 h-2 rounded-full bg-amber" />}
+        </Pressable>
+        <Pressable onPress={() => openEdit(cell)} hitSlop={8} className="px-2.5 h-10 items-center justify-center">
+          <Icon name="pencil" size={13} color={subColor(dark)} />
+        </Pressable>
+      </View>
     );
   }
 
@@ -102,54 +161,81 @@ export default function ConfirmSheet() {
         <SettingsButton />
       </View>
 
-      {/* live board + status */}
-      <View className="flex-row items-center gap-4 px-6 pt-1 pb-3">
-        <View className="rounded-[8px] overflow-hidden border border-line dark:border-line-d">
-          <Board
-            position={positions[Math.min(cursor + 1, positions.length - 1)]} size={156} dark={dark}
-            arrows={cursorPly ? [{ from: cursorPly.from, to: cursorPly.to, width: 6 }] : null}
-          />
-        </View>
-        <View className="flex-1">
-          <Text className="text-[16px] font-semibold text-ink dark:text-ink-d">{cursorPly?.name ?? cursorPly?.san ?? '—'}</Text>
-          {needsAttention.length > 0 ? (
-            <View className="mt-1.5 flex-row items-start gap-1.5">
-              <View className="w-2 h-2 rounded-full bg-amber mt-1.5" />
-              <Text className="text-[13px] text-amber font-medium flex-1">
-                {t('csheet.needAttention', { n: needsAttention.length })}
-              </Text>
+      {/* source preview: the live board, plus the original capture when we have it */}
+      <View className="px-6 pt-1 pb-3">
+        {imageUri ? (
+          <>
+            <View className="flex-row gap-3">
+              <View>
+                <View className="rounded-[10px] overflow-hidden border border-line dark:border-line-d">
+                  <Board position={boardPos} size={tileSize} dark={dark} arrows={boardArrows} />
+                </View>
+                <Text className="mt-1.5 text-[11px] font-semibold uppercase tracking-wide text-sub dark:text-sub-d">{t('csheet.board')}</Text>
+              </View>
+              <Pressable onPress={() => setInspecting(true)} className="active:opacity-90">
+                <View className="rounded-[10px] overflow-hidden border border-line dark:border-line-d" style={{ width: tileSize, height: tileSize }}>
+                  <Image source={{ uri: imageUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" contentPosition="top" transition={120} />
+                  <View className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+                    <Icon name="maximize" size={15} strokeWidth={2} color={C.white} />
+                  </View>
+                </View>
+                <Text className="mt-1.5 text-[11px] font-semibold uppercase tracking-wide text-sub dark:text-sub-d">{t('csheet.original')}</Text>
+              </Pressable>
             </View>
-          ) : (
-            <View className="mt-1.5 flex-row items-center gap-1.5">
-              <Icon name="check" size={15} strokeWidth={2} color={C.sage} />
-              <Text className="text-[13px] text-sub dark:text-sub-d flex-1">{t('csheet.allClear')}</Text>
+            <View className="mt-2.5">{statusBlock}</View>
+          </>
+        ) : (
+          <View className="flex-row items-center gap-4">
+            <View className="rounded-[8px] overflow-hidden border border-line dark:border-line-d">
+              <Board position={boardPos} size={156} dark={dark} arrows={boardArrows} />
             </View>
-          )}
-        </View>
+            <View className="flex-1">{statusBlock}</View>
+          </View>
+        )}
       </View>
 
-      {/* move grid */}
-      <ScrollView className="flex-1 px-6" showsVerticalScrollIndicator={false}>
+      {/* move grid (paged) */}
+      <View className="flex-1 px-6">
+        <View className="flex-row items-center justify-between px-1 pb-1.5">
+          <Text className="text-[12px] font-semibold uppercase tracking-wide text-sub dark:text-sub-d">{t('csheet.recognized')}</Text>
+          <View className="flex-row items-center gap-1">
+            <Pressable onPress={() => setPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} hitSlop={6} className="w-6 h-6 items-center justify-center">
+              <Icon name="chevronLeft" size={15} color={subColor(dark)} />
+            </Pressable>
+            <Text className="text-[12px] text-sub dark:text-sub-d" style={{ fontVariant: ['tabular-nums'] }}>
+              {t('csheet.page', { n: safePage + 1, total: totalPages })}
+            </Text>
+            <Pressable onPress={() => setPage((p) => Math.min(totalPages - 1, p + 1))} disabled={safePage >= totalPages - 1} hitSlop={6} className="w-6 h-6 items-center justify-center">
+              <Icon name="chevronRight" size={15} color={subColor(dark)} />
+            </Pressable>
+          </View>
+        </View>
         <View className="flex-row px-1 pb-1">
           <Text className="w-[28px] text-[12px] font-semibold uppercase text-sub dark:text-sub-d">#</Text>
           <Text className="flex-1 px-3 text-[12px] font-semibold uppercase text-sub dark:text-sub-d">{t('save.white')}</Text>
           <Text className="flex-1 px-3 text-[12px] font-semibold uppercase text-sub dark:text-sub-d">{t('save.black')}</Text>
         </View>
-        <View className="rounded-[12px] border border-line dark:border-line-d bg-card dark:bg-card-d">
-          {rows.map((r, i) => (
-            <View key={r.n} className={'flex-row items-center px-2 py-1 ' + (i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : '')}>
-              <Text className="w-[28px] text-center text-[14px] text-sub dark:text-sub-d" style={{ fontVariant: ['tabular-nums'] }}>{r.n}</Text>
-              <Cell cell={r.w} />
-              <Cell cell={r.b} />
-            </View>
-          ))}
+        <View className="flex-1" onLayout={(e) => setGridH(e.nativeEvent.layout.height)}>
+          <View className="rounded-[12px] border border-line dark:border-line-d bg-card dark:bg-card-d overflow-hidden">
+            {pageRows.map((r, i) => (
+              <View key={r.n} className={'flex-row items-center px-2 py-1 ' + (i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : '')}>
+                <Text className="w-[28px] text-center text-[14px] text-sub dark:text-sub-d" style={{ fontVariant: ['tabular-nums'] }}>{r.n}</Text>
+                <Cell cell={r.w} />
+                <Cell cell={r.b} />
+              </View>
+            ))}
+          </View>
         </View>
-        <View className="h-3" />
-      </ScrollView>
+      </View>
 
       <View className="px-6 border-t border-line dark:border-line-d" style={{ paddingTop: 12, paddingBottom: insets.bottom + 10 }}>
         <PrimaryButton
-          onPress={() => router.push({ pathname: '/review', params: { mode: 'sheet' } })}
+          onPress={() => {
+            // Persist the edited/re-validated plies so the review uses the full corrected game,
+            // not the original (possibly truncated) read from scan time.
+            patchScan({ plies, cells });
+            router.push({ pathname: '/review', params: { mode: 'sheet' } });
+          }}
           icon="play"
           disabled={hasIllegal}>
           {t('csheet.start')}
@@ -159,32 +245,56 @@ export default function ConfirmSheet() {
         )}
       </View>
 
-      {/* suggestion popup */}
-      <Modal visible={popupIdx != null && !!popupCell} transparent animationType="fade" onRequestClose={() => setPopupIdx(null)}>
-        <Pressable className="flex-1 items-center justify-center px-10" style={{ backgroundColor: 'rgba(0,0,0,0.35)' }} onPress={() => setPopupIdx(null)}>
+      {/* edit move */}
+      <Modal visible={!!editing} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
+        <Pressable className="flex-1 items-center justify-center px-8" style={{ backgroundColor: 'rgba(0,0,0,0.35)' }} onPress={() => setEditing(null)}>
           <Pressable onPress={() => {}} className="w-full rounded-2xl bg-card dark:bg-card-d border border-line dark:border-line-d p-4">
-            <View className="flex-row items-center gap-1.5 mb-1.5">
-              <Icon name="alertCircle" size={14} color={C.amber} />
-              <Text className="text-[12px] font-semibold text-amber">{t('csheet.illegal')}</Text>
-            </View>
-            <Text className="text-[14px] text-ink dark:text-ink-d leading-snug">
-              {t('csheet.notLegal', { san: popupCell?.san ?? '' })}{popupCell?.suggest?.length ? ' ' + t('csheet.didYouMean') : ''}
+            <Text className="text-[14px] font-semibold text-ink dark:text-ink-d mb-2">
+              {t('csheet.editMove', { n: editing?.moveNumber ?? 0, side: editing?.side === 'w' ? t('save.white') : t('save.black') })}
             </Text>
-            <View className="flex-row flex-wrap gap-2 mt-3">
-              {(popupCell?.suggest ?? []).map((s) => (
-                <Pressable
-                  key={s}
-                  onPress={() => { if (popupIdx != null) setResolved((r) => new Set(r).add(popupIdx)); setPopupIdx(null); }}
-                  className="h-10 px-4 rounded-lg bg-sage items-center justify-center">
-                  <Text className="text-white text-[13px] font-semibold">{s}</Text>
-                </Pressable>
-              ))}
-              <Pressable onPress={() => setPopupIdx(null)} className="h-10 px-4 rounded-lg border border-line dark:border-line-d items-center justify-center">
-                <Text className="text-ink dark:text-ink-d text-[13px] font-medium">{t('csheet.editManually')}</Text>
+            <TextInput
+              value={draft} onChangeText={setDraft} autoFocus autoCapitalize="none" autoCorrect={false}
+              placeholder={t('csheet.editHint')} placeholderTextColor={subColor(dark)}
+              onSubmitEditing={saveEdit}
+              className="h-11 px-3 rounded-lg border border-line dark:border-line-d text-[16px] text-ink dark:text-ink-d"
+              style={{ fontVariant: ['tabular-nums'] }}
+            />
+            {!!editing?.suggest?.length && (
+              <View className="flex-row flex-wrap gap-2 mt-3">
+                <Text className="w-full text-[12px] text-sub dark:text-sub-d">{t('csheet.didYouMean')}</Text>
+                {editing.suggest.map((s) => (
+                  <Pressable key={s} onPress={() => setDraft(s)} className="h-9 px-3 rounded-lg bg-sage/15 border border-sage items-center justify-center">
+                    <Text className="text-sage text-[13px] font-semibold">{s}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            <View className="flex-row gap-2 mt-4">
+              <Pressable onPress={saveEdit} className="flex-1 h-11 rounded-lg bg-sage items-center justify-center">
+                <Text className="text-white text-[14px] font-semibold">{t('common.save')}</Text>
+              </Pressable>
+              <Pressable onPress={() => setEditing(null)} className="flex-1 h-11 rounded-lg border border-line dark:border-line-d items-center justify-center">
+                <Text className="text-ink dark:text-ink-d text-[14px] font-medium">{t('common.cancel')}</Text>
               </Pressable>
             </View>
           </Pressable>
         </Pressable>
+      </Modal>
+
+      {/* inspect the original capture (pinch / pan / double-tap to zoom) */}
+      <Modal visible={inspecting} transparent animationType="fade" onRequestClose={() => setInspecting(false)}>
+        <GestureHandlerRootView style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)' }}>
+          <View className="flex-row items-center justify-between px-4" style={{ paddingTop: insets.top + 6 }}>
+            <Text className="text-white text-[15px] font-semibold">{t('csheet.original')}</Text>
+            <Pressable onPress={() => setInspecting(false)} hitSlop={10} className="w-10 h-10 items-center justify-center">
+              <Icon name="x" size={22} color={C.white} />
+            </Pressable>
+          </View>
+          {imageUri && <ZoomableImage uri={imageUri} />}
+          <Text className="text-center text-[12px]" style={{ color: 'rgba(255,255,255,0.6)', paddingTop: 8, paddingBottom: insets.bottom + 12 }}>
+            {t('csheet.zoomHint')}
+          </Text>
+        </GestureHandlerRootView>
       </Modal>
     </Screen>
   );

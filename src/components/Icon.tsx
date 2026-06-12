@@ -9,7 +9,7 @@ export type IconName =
   | 'chevronDown' | 'arrowRight' | 'sun' | 'moon' | 'bookmark' | 'share' | 'retry'
   | 'play' | 'pause' | 'skipBack' | 'skipForward' | 'info' | 'search' | 'image'
   | 'fileText' | 'alertCircle' | 'trash' | 'download' | 'fileDown' | 'arrowUpDown'
-  | 'check' | 'pencil' | 'rotate' | 'eraser' | 'externalLink';
+  | 'check' | 'pencil' | 'rotate' | 'eraser' | 'externalLink' | 'maximize';
 
 interface Props {
   name: IconName;
@@ -88,6 +88,10 @@ const ICONS: Record<IconName, () => React.ReactNode> = {
   externalLink: () => [
     P('M15 3h6v6', 1), P('M10 14 21 3', 2),
     P('M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6', 3),
+  ],
+  maximize: () => [
+    P('M8 3H5a2 2 0 0 0-2 2v3', 1), P('M21 8V5a2 2 0 0 0-2-2h-3', 2),
+    P('M3 16v3a2 2 0 0 0 2 2h3', 3), P('M16 21h3a2 2 0 0 0 2-2v-3', 4),
   ],
 };
 
