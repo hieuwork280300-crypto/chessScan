@@ -1,0 +1,279 @@
+// Crop — drag the four board corners, then perspective-correct the quadrilateral before
+// recognition. Physical boards are usually trapezoids in photos; sending that trapezoid directly
+// to vision models makes square assignment much less reliable.
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Image, PanResponder, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router, useLocalSearchParams } from 'expo-router';
+import * as ImageManipulator from 'expo-image-manipulator';
+import Svg, { Path, Polygon } from 'react-native-svg';
+
+import { Icon } from '@/components/Icon';
+import {
+  PerspectiveWarp,
+  type PerspectiveWarpHandle,
+  type WarpPoint,
+  type WarpQuad,
+} from '@/components/PerspectiveWarp';
+import { PrimaryButton } from '@/components/ui/PrimaryButton';
+import { processScan } from '@/lib/scanFlow';
+import { clearScan } from '@/lib/scanStore';
+import type { ScanStage } from '@/lib/recognition';
+import { useApp } from '@/lib/AppContext';
+import { C } from '@/constants/colors';
+
+const HANDLE = 30;  // touch target for a corner
+const MIN = 44;     // keep each handle in its corner quadrant
+// Below this variance-of-Laplacian focus score the de-warped image is too blurry to read well.
+// Conservative on purpose (only catches clearly-bad frames); calibrate against an eval set later.
+const MIN_SHARPNESS = 40;
+
+export default function Crop() {
+  const params = useLocalSearchParams<{ uri: string; mode?: string; w?: string; h?: string }>();
+  const uri = params.uri;
+  const isSheet = params.mode === 'sheet';
+  const { t } = useApp();
+  const insets = useSafeAreaInsets();
+
+  // Natural image pixels (from the picker; fall back to Image.getSize).
+  const [nat, setNat] = useState({ w: Number(params.w) || 0, h: Number(params.h) || 0 });
+  useEffect(() => {
+    if ((!nat.w || !nat.h) && uri) Image.getSize(uri, (w, h) => setNat({ w, h }), () => {});
+  }, [uri, nat.w, nat.h]);
+
+  // Where the contained image actually draws inside the measured box.
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const disp = useMemo(() => {
+    if (!box.w || !box.h || !nat.w || !nat.h) return { x: 0, y: 0, w: 0, h: 0 };
+    const s = Math.min(box.w / nat.w, box.h / nat.h);
+    const dw = nat.w * s, dh = nat.h * s;
+    return { x: (box.w - dw) / 2, y: (box.h - dh) / 2, w: dw, h: dh };
+  }, [box, nat]);
+
+  // Four independent corners in box coordinates. Unlike the old Rect state, these can describe
+  // the trapezoid produced by a camera looking down at the board from an angle.
+  const [quad, setQuad] = useState<WarpQuad | null>(null);
+  useEffect(() => {
+    if (!disp.w || !disp.h) return;
+    const inset = Math.min(disp.w, disp.h) * 0.05;
+    setQuad({
+      tl: { x: disp.x + inset, y: disp.y + inset },
+      tr: { x: disp.x + disp.w - inset, y: disp.y + inset },
+      br: { x: disp.x + disp.w - inset, y: disp.y + disp.h - inset },
+      bl: { x: disp.x + inset, y: disp.y + disp.h - inset },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disp.w, disp.h, disp.x, disp.y]);
+
+  const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<ScanStage>('prepare');
+  const warpRef = useRef<PerspectiveWarpHandle>(null);
+
+  // Refs so the PanResponder closures (created once) read current state.
+  const quadRef = useRef<WarpQuad | null>(quad);
+  quadRef.current = quad;
+  const dispRef = useRef(disp);
+  dispRef.current = disp;
+  const startRef = useRef<WarpPoint | null>(null);
+
+  function clamp(point: WarpPoint, which: keyof WarpQuad): WarpPoint {
+    const d = dispRef.current;
+    const centerX = d.x + d.w / 2;
+    const centerY = d.y + d.h / 2;
+    const left = which === 'tl' || which === 'bl';
+    const top = which === 'tl' || which === 'tr';
+    return {
+      x: Math.max(
+        left ? d.x : centerX + MIN / 2,
+        Math.min(point.x, left ? centerX - MIN / 2 : d.x + d.w),
+      ),
+      y: Math.max(
+        top ? d.y : centerY + MIN / 2,
+        Math.min(point.y, top ? centerY - MIN / 2 : d.y + d.h),
+      ),
+    };
+  }
+
+  function corner(which: keyof WarpQuad) {
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        const current = quadRef.current?.[which];
+        startRef.current = current ? { ...current } : null;
+      },
+      onPanResponderMove: (_e, g) => {
+        const s = startRef.current;
+        if (!s) return;
+        const next = clamp({ x: s.x + g.dx, y: s.y + g.dy }, which);
+        setQuad((current) => (current ? { ...current, [which]: next } : current));
+      },
+    });
+  }
+  const tl = useRef(corner('tl')).current;
+  const tr = useRef(corner('tr')).current;
+  const bl = useRef(corner('bl')).current;
+  const br = useRef(corner('br')).current;
+
+  function distance(a: WarpPoint, b: WarpPoint): number {
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  function naturalQuad(q: WarpQuad): WarpQuad {
+    const scaleX = nat.w / disp.w;
+    const scaleY = nat.h / disp.h;
+    const convert = (point: WarpPoint): WarpPoint => ({
+      x: Math.max(0, Math.min(nat.w, (point.x - disp.x) * scaleX)),
+      y: Math.max(0, Math.min(nat.h, (point.y - disp.y) * scaleY)),
+    });
+    return {
+      tl: convert(q.tl),
+      tr: convert(q.tr),
+      br: convert(q.br),
+      bl: convert(q.bl),
+    };
+  }
+
+  async function fallbackRectCrop(q: WarpQuad): Promise<string> {
+    const points = Object.values(naturalQuad(q));
+    const originX = Math.max(0, Math.floor(Math.min(...points.map((p) => p.x))));
+    const originY = Math.max(0, Math.floor(Math.min(...points.map((p) => p.y))));
+    const right = Math.min(nat.w, Math.ceil(Math.max(...points.map((p) => p.x))));
+    const bottom = Math.min(nat.h, Math.ceil(Math.max(...points.map((p) => p.y))));
+    const out = await ImageManipulator.manipulateAsync(
+      uri,
+      [{ crop: { originX, originY, width: right - originX, height: bottom - originY } }],
+      { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG },
+    );
+    return out.uri;
+  }
+
+  // Run recognition on the already-prepared (de-warped/cropped) image. Quota/error surfaced here.
+  async function recognize(correctedUri: string) {
+    setBusy(true);
+    try {
+      await processScan(correctedUri, isSheet, setStage);
+    } catch (e) {
+      clearScan();
+      setBusy(false);
+      const quota = /429|quota|exhausted/i.test(String(e));
+      Alert.alert(
+        quota ? t('cam.quotaTitle') : t('cam.errTitle'),
+        quota ? t('cam.quotaBody') : t('cam.errBody'),
+        [{ text: 'OK' }],
+      );
+    }
+  }
+
+  async function analyze() {
+    if (!quad || busy || !disp.w || !nat.w || !nat.h) return;
+    setBusy(true);
+    setStage('prepare');
+
+    let correctedUri: string;
+    let sharpness = Infinity; // fallback (non-warp) path skips the blur gate
+    try {
+      const width = (distance(quad.tl, quad.tr) + distance(quad.bl, quad.br)) / 2;
+      const height = (distance(quad.tl, quad.bl) + distance(quad.tr, quad.br)) / 2;
+      const maxOutput = isSheet ? 1400 : 1024;
+      const ratio = isSheet ? Math.max(0.45, Math.min(2.2, width / height)) : 1;
+      const outputWidth = ratio >= 1 ? maxOutput : Math.round(maxOutput * ratio);
+      const outputHeight = ratio >= 1 ? Math.round(maxOutput / ratio) : maxOutput;
+      try {
+        if (!warpRef.current) throw new Error('Perspective corrector unavailable');
+        const warped = await warpRef.current.warp({
+          uri,
+          naturalWidth: nat.w,
+          naturalHeight: nat.h,
+          quad: naturalQuad(quad),
+          outputWidth,
+          outputHeight,
+          // Preserve a little area outside the board so tall edge pieces are not clipped.
+          padding: isSheet ? 0.015 : 0.06,
+        });
+        correctedUri = warped.uri;
+        sharpness = warped.sharpness;
+      } catch {
+        correctedUri = await fallbackRectCrop(quad);
+      }
+    } catch {
+      setBusy(false);
+      Alert.alert(t('cam.errTitle'), t('cam.errBody'), [{ text: 'OK' }]);
+      return;
+    }
+
+    // Quality gate: a very low focus score = blurry photo or an over-stretched (too-small) crop —
+    // a model call would just return garbage. Offer to retake, but let the user override.
+    if (sharpness < MIN_SHARPNESS) {
+      setBusy(false);
+      Alert.alert(t('crop.blurTitle'), t('crop.blurBody'), [
+        { text: t('crop.retake'), style: 'cancel' },
+        { text: t('crop.analyzeAnyway'), onPress: () => recognize(correctedUri) },
+      ]);
+      return;
+    }
+    await recognize(correctedUri);
+  }
+
+  const handle = (key: string, panHandlers: object, cx: number, cy: number) => (
+    <View
+      key={key}
+      {...panHandlers}
+      style={{ position: 'absolute', left: cx - HANDLE / 2, top: cy - HANDLE / 2, width: HANDLE, height: HANDLE, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: C.sage, borderWidth: 2, borderColor: '#fff' }} />
+    </View>
+  );
+
+  const polygon = quad
+    ? `${quad.tl.x},${quad.tl.y} ${quad.tr.x},${quad.tr.y} ${quad.br.x},${quad.br.y} ${quad.bl.x},${quad.bl.y}`
+    : '';
+  const mask = quad
+    ? `M0 0 H${box.w} V${box.h} H0 Z M${quad.tl.x} ${quad.tl.y} L${quad.tr.x} ${quad.tr.y} L${quad.br.x} ${quad.br.y} L${quad.bl.x} ${quad.bl.y} Z`
+    : '';
+
+  return (
+    <View style={{ flex: 1, backgroundColor: '#0c0d0f', paddingTop: insets.top, paddingBottom: insets.bottom }}>
+      <View className="flex-row items-center justify-between px-3 py-2">
+        <Pressable onPress={() => router.back()} className="w-11 h-11 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}>
+          <Icon name="x" size={20} color="#fff" />
+        </Pressable>
+        <Text className="text-white text-[15px] font-semibold">{t('crop.title')}</Text>
+        <View className="w-11" />
+      </View>
+
+      <View style={{ flex: 1 }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+        {!!uri && (
+          <Image source={{ uri }} resizeMode="contain" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }} />
+        )}
+        {quad && (
+          <>
+            <Svg pointerEvents="none" width={box.w} height={box.h} style={{ position: 'absolute', inset: 0 }}>
+              <Path d={mask} fill="rgba(0,0,0,0.55)" fillRule="evenodd" />
+              <Polygon points={polygon} fill="none" stroke={C.sage} strokeWidth={2} />
+            </Svg>
+            {handle('tl', tl.panHandlers, quad.tl.x, quad.tl.y)}
+            {handle('tr', tr.panHandlers, quad.tr.x, quad.tr.y)}
+            {handle('bl', bl.panHandlers, quad.bl.x, quad.bl.y)}
+            {handle('br', br.panHandlers, quad.br.x, quad.br.y)}
+          </>
+        )}
+      </View>
+
+      <View className="px-6 pt-2">
+        <Text className="text-center text-white/60 text-[12.5px] mb-2">{t('crop.hint')}</Text>
+        <PrimaryButton onPress={analyze} icon="search">{t('crop.analyze')}</PrimaryButton>
+      </View>
+
+      {busy && (
+        <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(8,9,11,0.72)' }}>
+          <ActivityIndicator color={C.sage} size="large" />
+          <Text className="text-white text-[15px] font-medium mt-3">
+            {stage === 'read' ? t('cam.recognizing') : t('crop.preparing')}
+          </Text>
+        </View>
+      )}
+      <PerspectiveWarp ref={warpRef} />
+    </View>
+  );
+}
