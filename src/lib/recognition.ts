@@ -362,8 +362,8 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
     )
     .sort((a, b) => b.quality.score - a.quality.score);
 
-  if (candidates.length < ENSEMBLE_TEMPS.length) {
-    throw new Error('Gemini: not enough independent position reads');
+  if (!candidates.length) {
+    throw new Error('Gemini: no usable position read');
   }
 
   const best = candidates[0];
@@ -371,26 +371,37 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
     throw new Error('Gemini: could not identify both kings');
   }
 
-  const uncertain = differingSquares(candidates.map(({ board }) => board));
-  const agreement = boardAgreement(candidates[0].board, candidates[1].board);
-  if (
-    uncertain.length > 16 ||
-    agreement.occupied < 0.55 ||
-    agreement.exact < 0.4
-  ) {
-    throw new Error('Gemini: position reads disagree too much');
-  }
-
   const turn: 'w' | 'b' = best.read.sideToMove === 'b' ? 'b' : 'w';
   const reportedConfidence =
     typeof best.read.confidence === 'number'
       ? Math.max(0, Math.min(1, best.read.confidence))
       : 0.7;
-  const measuredConfidence = (agreement.occupied + agreement.exact) / 2;
+
+  // Two independent reads let us cross-check and surface the squares they disagree on. With only
+  // one (the other call failed — common on the free tier near the daily cap) we keep the scan
+  // instead of losing it: no cross-read suspects, and confidence is capped so the Confirm screen
+  // nudges the user to eyeball the board.
+  let uncertain: Square[] = [];
+  let confidence: number;
+  if (candidates.length >= 2) {
+    uncertain = differingSquares(candidates.map(({ board }) => board));
+    const agreement = boardAgreement(candidates[0].board, candidates[1].board);
+    if (
+      uncertain.length > 16 ||
+      agreement.occupied < 0.55 ||
+      agreement.exact < 0.4
+    ) {
+      throw new Error('Gemini: position reads disagree too much');
+    }
+    const measuredConfidence = (agreement.occupied + agreement.exact) / 2;
+    confidence = +Math.min(reportedConfidence, measuredConfidence).toFixed(2);
+  } else {
+    confidence = +Math.min(reportedConfidence, 0.5).toFixed(2);
+  }
 
   return {
     fen: gridToFen(best.board, turn),
-    confidence: +Math.min(reportedConfidence, measuredConfidence).toFixed(2),
+    confidence,
     mock: false,
     uncertainSquares: uncertain,
   };
