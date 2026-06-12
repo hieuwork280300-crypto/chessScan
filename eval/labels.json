@@ -1,0 +1,5 @@
+{
+  "_comment": "Bỏ ảnh vào eval/images/ rồi khai báo nhãn đúng ở đây. boards: FEN placement. sheets: PGN.",
+  "boards": [],
+  "sheets": []
+}
