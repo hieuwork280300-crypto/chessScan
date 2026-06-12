@@ -50,6 +50,11 @@ export const REAL_IAP_AVAILABLE = !IS_EXPO_GO && !!RC_KEY;
 // to everyone — which would happen if the owner shipped without configuring RevenueCat.
 const STUB_ALLOWED = IS_EXPO_GO;
 
+// DEV ONLY: unlock Pro while testing so the paywall doesn't gate scans. `__DEV__` is false in
+// production/release builds, so this can NEVER ship unlocked. To test the real paywall / locked
+// flow inside a dev build, set EXPO_PUBLIC_FORCE_PAYWALL=1 in .env and restart Metro with `-c`.
+const DEV_UNLOCK = __DEV__ && process.env.EXPO_PUBLIC_FORCE_PAYWALL !== '1';
+
 export class StoreNotConfiguredError extends Error {
   constructor() {
     super('In-app purchases are not configured. Set EXPO_PUBLIC_RC_* keys and use a dev/prod build.');
@@ -57,24 +62,31 @@ export class StoreNotConfiguredError extends Error {
   }
 }
 
+// Label fields are i18n keys (translated in the paywall); price fields are literals shown as-is.
 export interface Plan {
   id: string;
-  title: string;
-  priceLabel: string;
-  monthly?: string;
+  titleKey: string; // i18n key for the plan name ('pw.yearly' | 'pw.weekly')
+  price: string; // headline price, e.g. '$39.99'
+  perKey: string; // i18n key for the price unit, e.g. 'pw.perYear'
   trialDays?: number;
-  badge?: string;
-  ribbon?: string;
-  savePct?: number;
-  oldPrice?: string;
+  then?: boolean; // prefix the price with "then" (shown after a free trial)
+  sub?: string; // secondary per-month price, e.g. '$3.33'
+  subPerKey?: string; // i18n key for the secondary unit, e.g. 'pw.perMonth'
+  oldPrice?: string; // struck-through anchor price, e.g. '$129.99'
+  ribbonKey?: string; // i18n key for the corner ribbon, e.g. 'pw.bestValue'
+  trialKey?: string; // i18n key for the inline trial badge
+  saveKey?: string; // i18n key for the savings badge
 }
 
 // Display fallback (used in Expo Go / before offerings load). Real prices come from the
 // store via RevenueCat offerings on a dev build.
 export const PLANS: Plan[] = [
-  { id: 'annual', title: 'Yearly', priceLabel: 'then 799.000đ / year', monthly: '~66.500đ / month',
-    trialDays: 3, badge: '3-DAY FREE TRIAL', ribbon: 'BEST VALUE', savePct: 69, oldPrice: '2.548.000' },
-  { id: 'weekly', title: 'Weekly', priceLabel: '49.000đ / week' },
+  {
+    id: 'annual', titleKey: 'pw.yearly', then: true, price: '$39.99', perKey: 'pw.perYear',
+    sub: '$3.33', subPerKey: 'pw.perMonth', oldPrice: '$129.99',
+    ribbonKey: 'pw.bestValue', trialKey: 'pw.freeTrial', saveKey: 'pw.save', trialDays: 3,
+  },
+  { id: 'weekly', titleKey: 'pw.weekly', price: '$4.99', perKey: 'pw.perWeek' },
 ];
 
 export const DEFAULT_PLAN_ID = 'annual';
@@ -97,6 +109,7 @@ async function packageForPlan(planId: string): Promise<any | null> {
 
 // Returns true if the user ends up entitled (purchased / already had it).
 export async function startTrial(planId: string): Promise<boolean> {
+  if (DEV_UNLOCK) { await setSubscribed(true); return true; }
   if (!(await ensureConfigured())) {
     if (!STUB_ALLOWED) throw new StoreNotConfiguredError(); // real build w/o keys → fail loudly
     await delay(900); // Expo Go stub: simulate the StoreKit sheet
@@ -117,6 +130,7 @@ export async function startTrial(planId: string): Promise<boolean> {
 }
 
 export async function restorePurchases(): Promise<boolean> {
+  if (DEV_UNLOCK) return true;
   if (!(await ensureConfigured())) {
     if (!STUB_ALLOWED) throw new StoreNotConfiguredError();
     await delay(700);
@@ -127,6 +141,7 @@ export async function restorePurchases(): Promise<boolean> {
 }
 
 export async function isSubscribed(): Promise<boolean> {
+  if (DEV_UNLOCK) return true;
   if (!(await ensureConfigured())) {
     // Expo Go: read the local stub flag. Real build w/o keys: fail closed (not entitled).
     return STUB_ALLOWED ? loadSubscribed() : false;

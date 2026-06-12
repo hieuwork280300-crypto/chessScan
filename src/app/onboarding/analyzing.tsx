@@ -54,11 +54,11 @@ export default function Analyzing() {
 
   return (
     <Screen>
-      <View className="flex-1 px-8 justify-center">
+      <View className="flex-1 px-8 justify-center items-center">
         <View className="items-center mb-10">
           <Text className="text-ink dark:text-ink-d" style={{ fontSize: 52, fontWeight: '800' }}>{pctText}%</Text>
-          <Text className="mt-3 text-center text-ink dark:text-ink-d" style={{ fontSize: 22, fontWeight: '700' }}>
-            Building your{'\n'}personalized plan
+          <Text className="mt-3 text-center text-ink dark:text-ink-d" style={{ fontSize: 22, lineHeight: 28, fontWeight: '700', maxWidth: 280 }}>
+            Building your personalized plan
           </Text>
           {level && (
             <Text className="mt-2 text-center text-sub dark:text-sub-d" style={{ fontSize: 14 }}>
@@ -68,12 +68,12 @@ export default function Analyzing() {
         </View>
 
         {/* progress bar */}
-        <View style={{ height: 10, borderRadius: 999, overflow: 'hidden', backgroundColor: dark ? '#2a2d31' : '#E4DCCD' }}>
+        <View style={{ width: '100%', maxWidth: 300, height: 10, borderRadius: 999, overflow: 'hidden', backgroundColor: dark ? '#2a2d31' : '#E4DCCD' }}>
           <Animated.View style={{ height: 10, width, backgroundColor: C.sage, borderRadius: 999 }} />
         </View>
 
         {/* checklist */}
-        <View className="mt-8 gap-3.5">
+        <View className="mt-8" style={{ gap: 12, width: '100%', maxWidth: 300 }}>
           {STEPS.map((s, i) => {
             const done = i < doneCount;
             const active = i === doneCount;
@@ -82,14 +82,14 @@ export default function Analyzing() {
                 <View
                   className="items-center justify-center"
                   style={{
-                    width: 26, height: 26, borderRadius: 13,
+                    width: 24, height: 24, borderRadius: 12,
                     ...(done ? { backgroundColor: C.sage } : { borderWidth: 2, borderColor: active ? C.sage : '#D8CFC0' }),
                   }}>
-                  {done && <Icon name="check" size={15} strokeWidth={2.5} color={C.white} />}
+                  {done && <Icon name="check" size={14} strokeWidth={2.5} color={C.white} />}
                 </View>
                 <Text
                   className={done || active ? 'text-ink dark:text-ink-d' : 'text-sub dark:text-sub-d'}
-                  style={{ fontSize: 16, fontWeight: done || active ? '600' : '400' }}>
+                  style={{ fontSize: 14.5, fontWeight: done || active ? '600' : '400' }}>
                   {s}
                 </Text>
               </View>
