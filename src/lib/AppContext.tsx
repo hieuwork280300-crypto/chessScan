@@ -21,6 +21,7 @@ interface AppCtx {
   setProfile: (updates: Partial<UserProfile>) => void;
   toast: (msg: string) => void;
   toastMsg: string | null;
+  dismissToast: () => void;
   // Subscription entitlement — the single source of truth screens read to gate Pro features.
   entitled: boolean;
   refreshEntitlement: () => Promise<void>;
@@ -85,11 +86,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   function toast(msg: string) {
     setToastMsg(msg);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToastMsg(null), 2400);
+    toastTimer.current = setTimeout(() => setToastMsg(null), 1800);
+  }
+  function dismissToast() {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToastMsg(null);
   }
 
   const value: AppCtx = {
-    ready, dark, toggleDark, lang, setLang, t, profile, setProfile, toast, toastMsg,
+    ready, dark, toggleDark, lang, setLang, t, profile, setProfile, toast, toastMsg, dismissToast,
     entitled, refreshEntitlement,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

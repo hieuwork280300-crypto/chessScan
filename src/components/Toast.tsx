@@ -1,14 +1,20 @@
 // Toast — bottom-center pill with a sage check. Driven by AppContext.toastMsg.
 
+import { useEffect } from 'react';
 import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePathname } from 'expo-router';
 import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { C } from '@/constants/colors';
 
 export function Toast() {
-  const { toastMsg } = useApp();
+  const { toastMsg, dismissToast } = useApp();
   const insets = useSafeAreaInsets();
+  // A toast belongs to the screen that fired it — clear it on navigation so it doesn't bleed onto
+  // the next screen (e.g. an "Exported" toast lingering over the crop/recognizing screen).
+  const pathname = usePathname();
+  useEffect(() => { dismissToast(); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!toastMsg) return null;
   return (
     <View
