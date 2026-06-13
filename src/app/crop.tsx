@@ -17,7 +17,7 @@ import {
   type WarpQuad,
 } from '@/components/PerspectiveWarp';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
-import { processScan } from '@/lib/scanFlow';
+import { processScan, processLiveScan } from '@/lib/scanFlow';
 import { clearScan } from '@/lib/scanStore';
 import type { ScanStage } from '@/lib/recognition';
 import { useApp } from '@/lib/AppContext';
@@ -30,10 +30,11 @@ const MIN = 44;     // keep each handle in its corner quadrant
 const MIN_SHARPNESS = 40;
 
 export default function Crop() {
-  const params = useLocalSearchParams<{ uri: string; mode?: string; w?: string; h?: string; append?: string }>();
+  const params = useLocalSearchParams<{ uri: string; mode?: string; w?: string; h?: string; append?: string; live?: string }>();
   const uri = params.uri;
   const isSheet = params.mode === 'sheet';
   const isAppend = params.append === '1';
+  const isLive = params.live === '1';
   const { t } = useApp();
   const insets = useSafeAreaInsets();
 
@@ -160,14 +161,16 @@ export default function Crop() {
   async function recognize(correctedUri: string) {
     setBusy(true);
     try {
-      await processScan(correctedUri, isSheet, setStage, isAppend);
+      if (isLive) await processLiveScan(correctedUri, setStage);
+      else await processScan(correctedUri, isSheet, setStage, isAppend);
     } catch (e) {
       clearScan();
       setBusy(false);
       const quota = /429|quota|exhausted/i.test(String(e));
+      const liveMiss = isLive && /move not recognized/.test(String(e));
       Alert.alert(
-        quota ? t('cam.quotaTitle') : t('cam.errTitle'),
-        quota ? t('cam.quotaBody') : t('cam.errBody'),
+        quota ? t('cam.quotaTitle') : liveMiss ? t('live.missTitle') : t('cam.errTitle'),
+        quota ? t('cam.quotaBody') : liveMiss ? t('live.missBody') : t('cam.errBody'),
         [{ text: 'OK' }],
       );
     }

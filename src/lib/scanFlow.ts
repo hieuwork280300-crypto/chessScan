@@ -7,6 +7,8 @@ import { router } from 'expo-router';
 import { recognizePosition, recognizeScoreSheet, type ScanStage, type SheetMove } from '@/lib/recognition';
 import { validateSheet } from '@/lib/validation';
 import { getScan, setScan } from '@/lib/scanStore';
+import { getLive, appendLive, setLiveBase } from '@/lib/liveStore';
+import { inferMovesEitherWay } from '@/lib/liveGame';
 
 // Flatten a move table to an ordered SAN list (white, black, white, …) — robust to a page that
 // ends on a white-only move, so chaining pages never mis-pairs at the seam.
@@ -24,6 +26,25 @@ function pliesToMoves(plies: string[]): SheetMove[] {
     out.push({ moveNumber: i / 2 + 1, white: plies[i], black: plies[i + 1] });
   }
   return out;
+}
+
+// Live OTB recording: recognize the board, infer the move(s) played since the last scan, append
+// them to the running game, and return to the Live screen. Throws on a misread (no legal 1–2 ply
+// sequence matches) so the caller can ask the user to re-scan — a bad read never enters the game.
+export async function processLiveScan(uri: string | undefined, onStage?: (s: ScanStage) => void): Promise<void> {
+  const live = getLive();
+  if (!live) { router.replace('/live'); return; }
+  const r = await recognizePosition(uri, onStage);
+  // First scan establishes the starting position; later scans must be a legal 1–2 ply diff.
+  if (!live.currentFen) {
+    setLiveBase(r.fen);
+    router.replace('/live');
+    return;
+  }
+  const res = inferMovesEitherWay(live.currentFen, r.fen);
+  if (!res || res.sans.length === 0) throw new Error('live: move not recognized');
+  appendLive(res.sans, res.fen);
+  router.replace('/live');
 }
 
 export async function processScan(

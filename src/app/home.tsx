@@ -13,6 +13,7 @@ import { fenToPos } from '@/lib/board';
 import { SCAN_FEN } from '@/constants/chess';
 import { C } from '@/constants/colors';
 import { boardForGame, loadGames, openGame } from '@/lib/games';
+import { startLive } from '@/lib/liveStore';
 import type { SavedGame } from '@/types/chess';
 
 function MiniSheetArt() {
@@ -98,6 +99,11 @@ export default function Home() {
     if (!entitled) { router.push({ pathname: '/onboarding/paywall', params: { gate: '1' } }); return; }
     router.push({ pathname: '/camera', params: { mode } });
   }
+  function startLiveGame() {
+    if (!entitled) { router.push({ pathname: '/onboarding/paywall', params: { gate: '1' } }); return; }
+    startLive();
+    router.push('/live');
+  }
 
   return (
     <Screen>
@@ -120,6 +126,11 @@ export default function Home() {
             icon="sheet" title={t('home.scanSheet')} sub={t('home.scanSheetSub')}
             art={<MiniSheetArt />}
             onPress={() => startScan('sheet')}
+          />
+          <HomeTile
+            icon="camera" title={t('home.live')} sub={t('home.liveSub')}
+            art={<Board position={fenToPos(SCAN_FEN)} size={72} arrows={[{ from: 'f3', to: 'g5', width: 4, glow: true }]} />}
+            onPress={startLiveGame}
           />
         </View>
 

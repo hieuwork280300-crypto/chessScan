@@ -32,10 +32,11 @@ function CornerFrame() {
 }
 
 export default function Camera() {
-  const { mode, append } = useLocalSearchParams<{ mode?: string; append?: string }>();
+  const { mode, append, live } = useLocalSearchParams<{ mode?: string; append?: string; live?: string }>();
   const { t } = useApp();
   const isSheet = mode === 'sheet';
   const isAppend = append === '1'; // scanning another page to merge into the current game
+  const isLive = live === '1';     // recording a move in a live OTB game
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
@@ -49,7 +50,7 @@ export default function Camera() {
   function toCrop(uri: string, w?: number, h?: number) {
     router.push({
       pathname: '/crop',
-      params: { uri, mode: isSheet ? 'sheet' : 'position', w: String(w ?? 0), h: String(h ?? 0), append: isAppend ? '1' : '0' },
+      params: { uri, mode: isSheet ? 'sheet' : 'position', w: String(w ?? 0), h: String(h ?? 0), append: isAppend ? '1' : '0', live: isLive ? '1' : '0' },
     });
   }
 
@@ -89,7 +90,8 @@ export default function Camera() {
     const a = res.assets[0];
     if (!a?.uri) return;
     // No camera maker in EXIF → a screenshot / downloaded diagram (flat 2D): skip crop+warp.
-    const isScreenshot = !(a.exif?.Make || a.exif?.LensMake);
+    // (Live recording always crops a real board, so the screenshot fast-path is off there.)
+    const isScreenshot = !isLive && !(a.exif?.Make || a.exif?.LensMake);
     if (isScreenshot) recognizeDirect(a.uri);
     else toCrop(a.uri, a.width, a.height);
   }
