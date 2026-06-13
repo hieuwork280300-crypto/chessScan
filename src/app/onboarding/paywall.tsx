@@ -65,28 +65,6 @@ function BenefitRow({ glyph, label, dark }: { glyph: string; label: string; dark
   );
 }
 
-function WaxSeal() {
-  return (
-    <View
-      pointerEvents="none"
-      style={{
-        position: 'absolute', top: -14, right: 14,
-        width: 46, height: 46, borderRadius: 999,
-        backgroundColor: C.amber,
-        transform: [{ rotate: '-12deg' }],
-        alignItems: 'center', justifyContent: 'center',
-        shadowColor: AMBER_DEEP, shadowOpacity: 0.55, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 5,
-        borderWidth: 1, borderColor: 'rgba(124,82,16,0.5)',
-      }}>
-      <Text style={{ color: '#FDF3DC', fontSize: 20, lineHeight: 22, transform: [{ rotate: '12deg' }] }}>♛</Text>
-      <View
-        pointerEvents="none"
-        style={{ position: 'absolute', top: 4, left: 4, right: 4, bottom: 4, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(253,243,220,0.55)', borderStyle: 'dashed' }}
-      />
-    </View>
-  );
-}
-
 function PlanCard({ plan, selected, onPress, dark, t }: { plan: Plan; selected: boolean; onPress: () => void; dark: boolean; t: TFn }) {
   const cardBg = selected
     ? dark ? 'rgba(92,122,107,0.18)' : 'rgba(92,122,107,0.06)'
@@ -96,25 +74,24 @@ function PlanCard({ plan, selected, onPress, dark, t }: { plan: Plan; selected: 
     <Pressable
       onPress={onPress}
       style={{
-        position: 'relative', borderRadius: 18, padding: 14, paddingHorizontal: 16,
+        position: 'relative', borderRadius: 18, paddingHorizontal: 16,
+        paddingTop: plan.ribbonKey ? 18 : 16, paddingBottom: 16,
         borderWidth: 1.5, borderColor, backgroundColor: cardBg,
         ...(selected
-          ? { shadowColor: C.sage, shadowOpacity: 0.30, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 4 }
+          ? { shadowColor: C.sage, shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 4 }
           : {}),
       }}>
       {plan.ribbonKey && (
         <View
           style={{
-            position: 'absolute', top: -10, left: 14,
+            position: 'absolute', top: -10, left: 16,
             backgroundColor: SAGE_DEEP, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999,
-            shadowColor: SAGE_DEEP, shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3,
           }}>
-          <Text style={{ color: '#FDF6E6', fontSize: 9.5, fontWeight: '800', letterSpacing: 1.6, textTransform: 'uppercase' }}>
+          <Text style={{ color: '#FDF6E6', fontSize: 9.5, fontWeight: '800', letterSpacing: 1.4, textTransform: 'uppercase' }}>
             {t(plan.ribbonKey)}
           </Text>
         </View>
       )}
-      {plan.saveKey && <WaxSeal />}
 
       <View className="flex-row items-center" style={{ gap: 12 }}>
         {/* radio */}
@@ -131,22 +108,9 @@ function PlanCard({ plan, selected, onPress, dark, t }: { plan: Plan; selected: 
 
         {/* title + pricing */}
         <View className="flex-1">
-          <View className="flex-row items-center" style={{ gap: 8, marginBottom: 3 }}>
-            <Text className="text-ink dark:text-ink-d" style={{ fontFamily: SERIF, fontSize: 17, letterSpacing: -0.2 }}>
-              {t(plan.titleKey)}
-            </Text>
-            {plan.trialKey && (
-              <View
-                style={{
-                  backgroundColor: dark ? 'rgba(184,208,194,0.18)' : 'rgba(92,122,107,0.12)',
-                  paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5,
-                }}>
-                <Text style={{ color: dark ? SAGE_ON_DARK : SAGE_DEEP, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.7, textTransform: 'uppercase' }}>
-                  {t(plan.trialKey)}
-                </Text>
-              </View>
-            )}
-          </View>
+          <Text className="text-ink dark:text-ink-d" style={{ fontFamily: SERIF, fontSize: 18, letterSpacing: -0.2, marginBottom: 3 }}>
+            {t(plan.titleKey)}
+          </Text>
           <View className="flex-row items-baseline" style={{ gap: 5, flexWrap: 'wrap' }}>
             {plan.then && (
               <Text className="text-sub dark:text-sub-d" style={{ fontSize: 13, fontStyle: 'italic' }}>{t('pw.then')}</Text>
@@ -156,28 +120,35 @@ function PlanCard({ plan, selected, onPress, dark, t }: { plan: Plan; selected: 
             </Text>
             <Text className="text-sub dark:text-sub-d" style={{ fontSize: 13 }}>{t(plan.perKey)}</Text>
             {plan.oldPrice && (
-              <Text className="text-sub dark:text-sub-d" style={{ fontSize: 13, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] }}>
+              <Text className="text-sub dark:text-sub-d" style={{ fontSize: 12.5, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] }}>
                 {plan.oldPrice}
               </Text>
             )}
           </View>
+          {plan.trialKey && (
+            <Text style={{ color: dark ? SAGE_ON_DARK : SAGE_DEEP, fontSize: 11.5, fontWeight: '700', marginTop: 4 }}>
+              {t(plan.trialKey)}
+            </Text>
+          )}
         </View>
 
-        {/* aside: per-month + save */}
+        {/* aside: per-month + a clean SAVE pill */}
         {(plan.sub || plan.saveKey) && (
-          <View className="items-end">
+          <View className="items-end" style={{ gap: 5 }}>
             {plan.sub && (
-              <Text className="text-ink dark:text-ink-d" style={{ fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
+              <Text className="text-ink dark:text-ink-d" style={{ fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
                 {plan.sub}
                 {plan.subPerKey && (
-                  <Text className="text-sub dark:text-sub-d" style={{ fontWeight: '400' }}>{t(plan.subPerKey)}</Text>
+                  <Text className="text-sub dark:text-sub-d" style={{ fontWeight: '400', fontSize: 12 }}>{t(plan.subPerKey)}</Text>
                 )}
               </Text>
             )}
             {plan.saveKey && (
-              <Text style={{ color: dark ? SAGE_ON_DARK : SAGE_DEEP, fontSize: 11, fontWeight: '700', marginTop: 2, letterSpacing: 0.3 }}>
-                {t(plan.saveKey)}
-              </Text>
+              <View style={{ backgroundColor: C.amber, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                <Text style={{ color: '#FFF8EC', fontSize: 10, fontWeight: '800', letterSpacing: 0.4, textTransform: 'uppercase' }}>
+                  {t(plan.saveKey)}
+                </Text>
+              </View>
             )}
           </View>
         )}
