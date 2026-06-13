@@ -56,6 +56,10 @@ export default function ConfirmPosition() {
   // Squares the recognition ensemble flagged — shown amber until the user touches them.
   const [suspect, setSuspect] = useState<Square[]>(() => getScan()?.uncertainSquares ?? []);
   const isDemo = getScan()?.mock === true;
+  // Model's read of which side faced the camera — when it isn't confidently white-bottom, nudge the
+  // user toward Flip (a board read from Black's side comes out rotated and analyzes to nonsense).
+  const orientation = getScan()?.orientation;
+  const maybeFlipped = !!orientation && orientation !== 'white-bottom';
 
   const clearSuspect = (...sqs: Square[]) =>
     setSuspect((s) => (s.length ? s.filter((q) => !sqs.includes(q)) : s));
@@ -149,6 +153,9 @@ export default function ConfirmPosition() {
             <Icon name="rotate" size={14} color={C.sub} />
             <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.flip')}</Text>
           </Pressable>
+          {maybeFlipped && (
+            <Text className="text-[12px] text-amber mt-1.5 text-center px-4">{t('cpos.flipHint')}</Text>
+          )}
         </View>
 
         {suspect.length > 0 && (

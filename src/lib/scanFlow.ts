@@ -22,7 +22,7 @@ export async function processScan(uri: string | undefined, isSheet: boolean, onS
     const r = await recognizePosition(uri, onStage);
     setScan({
       mode: 'position', imageUri: uri, fen: r.fen, confidence: r.confidence,
-      mock: r.mock, uncertainSquares: r.uncertainSquares,
+      mock: r.mock, uncertainSquares: r.uncertainSquares, orientation: r.orientation,
     });
     router.replace('/confirm-position');
   }

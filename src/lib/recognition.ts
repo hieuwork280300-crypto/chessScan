@@ -38,6 +38,7 @@ export interface RecognizedPosition {
   confidence: number;
   mock: boolean;
   uncertainSquares: Square[]; // squares the ensemble didn't agree on — surface for review
+  orientation?: string;  // model's read of camera side: 'white-bottom' | 'black-bottom' | 'uncertain'
   notes?: string;
 }
 export interface SheetMove { moveNumber: number; white?: string; black?: string }
@@ -245,6 +246,7 @@ interface PositionResponse {
   sideToMove?: string;
   fen?: string;
   confidence?: number;
+  orientation?: string;
 }
 
 function boardFromPieces(pieces: PieceResponse[] | undefined): string[][] {
@@ -404,6 +406,7 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
     confidence,
     mock: false,
     uncertainSquares: uncertain,
+    orientation: typeof best.read.orientation === 'string' ? best.read.orientation : undefined,
   };
 }
 

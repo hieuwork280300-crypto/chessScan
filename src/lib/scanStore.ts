@@ -13,6 +13,7 @@ export interface ScanState {
   confidence?: number;
   mock?: boolean;
   uncertainSquares?: Square[]; // squares the recognition ensemble disagreed on
+  orientation?: string;        // model's read of which side faced the camera
 
   // score-sheet scan
   plies?: Ply[];         // validated game moves
