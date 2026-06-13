@@ -147,6 +147,11 @@ function AnimatedPiece({
     transform: [{ translateX: tx.value }, { translateY: ty.value }],
   }));
 
+  // A malformed piece code (from a corrupt/garbage scan) has no SVG — render nothing rather than
+  // feed `undefined` to react-native-svg's XML parser, which crashes on it.
+  const svg = PIECE_SVG[piece];
+  if (!svg) return null;
+
   return (
     <Animated.View
       style={[
@@ -157,7 +162,7 @@ function AnimatedPiece({
         },
         animStyle,
       ]}>
-      <SvgXml xml={PIECE_SVG[piece]} width={size} height={size} />
+      <SvgXml xml={svg} width={size} height={size} />
     </Animated.View>
   );
 }

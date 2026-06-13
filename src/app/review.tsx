@@ -14,12 +14,13 @@ import { EvalBar } from '@/components/EvalBar';
 import { Icon, type IconName } from '@/components/Icon';
 import { SaveGameDialog, type SaveForm } from '@/components/SaveGameDialog';
 import { useApp } from '@/lib/AppContext';
-import { computeLinePositions, fmtCp, fenToPos } from '@/lib/board';
+import { computeLinePositions, fmtCp, fenToPos, whiteShare } from '@/lib/board';
 import { buildLines, GAME_PLIES } from '@/lib/mockData';
 import { sharePGN, copyText } from '@/lib/share';
 import { openInLichess } from '@/lib/lichess';
 import { buildPGN } from '@/lib/pgn';
 import { useEngine } from '@/lib/engine/EngineProvider';
+import { reviewGame, type GameReview, type PositionEval } from '@/lib/gameReview';
 import { getScan } from '@/lib/scanStore';
 import { fenAtPly } from '@/lib/validation';
 import { addGame, newGameId, shortDate } from '@/lib/games';
@@ -29,11 +30,22 @@ import type { MultiPVLine, Ply, Result, ReviewMode, SavedGame } from '@/types/ch
 
 function qualityClasses(q: string | undefined, active: boolean): string {
   if (active) return 'bg-sage';
-  if (q === 'best') return 'bg-sage/15 border border-sage/30';
+  if (q === 'best') return 'bg-sage/20 border border-sage/40';
+  if (q === 'good') return 'bg-sage/10 border border-sage/25';
   if (q === 'inaccuracy') return 'bg-amber/15 border border-amber/30';
-  if (q === 'mistake') return 'bg-amber/30 border border-amber/45';
+  if (q === 'mistake') return 'bg-amber/35 border border-amber/50';
+  if (q === 'blunder') return 'border';
   return 'bg-card dark:bg-card-d border border-line dark:border-line-d';
 }
+// Blunders use a red wash that Tailwind's arbitrary opacity can't express via a token here.
+function qualityStyle(q: string | undefined): { backgroundColor?: string; borderColor?: string } {
+  if (q === 'blunder') return { backgroundColor: 'rgba(194,83,63,0.22)', borderColor: 'rgba(194,83,63,0.5)' };
+  return {};
+}
+
+// Cache the (expensive) per-move review keyed by the game's move sequence — re-opening is instant.
+const reviewCache = new Map<string, GameReview>();
+const evalsCache = new Map<string, number[]>();
 
 function PVRow({ line, selected, badge, onSelect }: {
   line: MultiPVLine; selected: boolean; badge: 'best' | 'yourgame' | null; onSelect: () => void;
@@ -175,34 +187,73 @@ export default function Review() {
   const safePly = Math.min(ply, plies.length);
   const boardPos = positions[safePly];
 
-  // Real per-move eval for the your-game line: analyze the displayed position lazily.
   const isYourGame = line.badge === 'yourgame';
-  const [moveCp, setMoveCp] = useState<number | null>(null);
-  useEffect(() => {
-    if (!isYourGame || analyzing || safePly === 0) { setMoveCp(null); return; }
-    let cancelled = false;
-    const fen = fenAtPly(plies, safePly);
-    const id = setTimeout(async () => {
-      try {
-        const res = await analyze(fen, { multipv: 1, depth: 12 });
-        if (!cancelled && res.lines[0]) setMoveCp(res.lines[0].evalCp ?? 0);
-      } catch { /* keep previous */ }
-    }, 350);
-    return () => { cancelled = true; clearTimeout(id); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isYourGame, analyzing, safePly, sel]);
 
+  // Full game review (sheet): grade every move Chess.com-style. Eval each position ONCE (depth 12),
+  // cache it, then classify + roll up accuracy. The eval array also feeds the eval bar while
+  // stepping, so we don't fire a second per-move analyze (which would clash with this loop).
+  const sheetKey = useMemo(() => (isSheet ? sheetPlies.map((p) => p.san).join(' ') : ''), [isSheet, sheetPlies]);
+  const [review, setReview] = useState<GameReview | null>(null);
+  const [gameEvals, setGameEvals] = useState<number[] | null>(null);
+  const [reviewPct, setReviewPct] = useState(0);
+  const reviewingRef = useRef(false);
+
+  function applyQuality(gr: GameReview) {
+    setLines((prev) => prev.map((ln) => (ln.badge === 'yourgame'
+      ? { ...ln, plies: ln.plies.map((p, i) => ({ ...p, quality: gr.quality[i] })) }
+      : ln)));
+  }
+
+  useEffect(() => {
+    if (!isSheet || sheetPlies.length === 0) { setReview(null); setGameEvals(null); return; }
+    const cachedR = reviewCache.get(sheetKey);
+    const cachedE = evalsCache.get(sheetKey);
+    if (cachedR && cachedE) { setReview(cachedR); setGameEvals(cachedE); applyQuality(cachedR); return; }
+    if (analyzing) return; // wait for the main analysis so the two don't fight over the engine
+    let cancelled = false;
+    reviewingRef.current = true;
+    setReview(null); setGameEvals(null); setReviewPct(0);
+    (async () => {
+      const cps: number[] = [];
+      const evals: PositionEval[] = [];
+      for (let p = 0; p <= sheetPlies.length; p++) {
+        if (cancelled) { reviewingRef.current = false; return; }
+        try {
+          const r = await analyze(fenAtPly(sheetPlies, p), { multipv: 1, depth: 12 });
+          const l = r.lines[0];
+          cps.push(l?.evalCp ?? 0);
+          evals.push({ cp: l?.evalCp ?? 0, mate: l?.scoreMate });
+        } catch { cps.push(0); evals.push({ cp: 0 }); }
+        if (!cancelled) setReviewPct(Math.round((p / sheetPlies.length) * 100));
+      }
+      reviewingRef.current = false;
+      if (cancelled) return;
+      const gr = reviewGame(sheetPlies, evals);
+      reviewCache.set(sheetKey, gr);
+      evalsCache.set(sheetKey, cps);
+      applyQuality(gr);
+      setGameEvals(cps);
+      setReview(gr);
+    })();
+    return () => { cancelled = true; reviewingRef.current = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSheet, sheetKey, analyzing]);
+
+  // Eval bar while stepping the your-game line: use the cached per-position evals once the review
+  // has run; before that, fall back to the move's stored eval. (No extra engine call.)
   const boardCp = isYourGame
-    ? (moveCp ?? (safePly > 0 ? line.plies[safePly - 1]?.evalCp ?? 0 : 15))
+    ? (gameEvals ? gameEvals[safePly] ?? 0 : (safePly > 0 ? line.plies[safePly - 1]?.evalCp ?? 0 : 15))
     : line.evalCp;
 
   const arrowMove = safePly > 0 ? plies[safePly - 1] : plies[0];
   const arrows = arrowMove ? [{ from: arrowMove.from, to: arrowMove.to, glow: sel === 0, color: C.sage, opacity: 0.9 }] : null;
   const lastMove = safePly > 0 ? plies[safePly - 1] : null;
 
-  // Position scan: the engine's single best move + its eval, for a clear headline callout.
+  // Position scan: the engine's single best move + its eval + the side-to-move's win chance.
   const bestMove = !isSheet ? lines[0]?.plies?.[0]?.san : undefined;
   const bestCp = lines[0]?.evalCp ?? 0;
+  const posTurn = posFen.split(' ')[1] === 'b' ? 'b' : 'w';
+  const winPct = Math.round(posTurn === 'w' ? whiteShare(bestCp) : 100 - whiteShare(bestCp));
 
   function selectLine(i: number) {
     if (i !== sel) { setSel(i); setPly(0); }
@@ -295,6 +346,67 @@ export default function Review() {
           </Text>
         </View>
       )}
+      {!isSheet && bestMove && !analyzing && (
+        <Text className="text-center text-[12px] text-sub dark:text-sub-d mt-1">
+          {t('gameReview.winChance')}: {winPct}% ({posTurn === 'w' ? t('save.white') : t('save.black')})
+        </Text>
+      )}
+
+      {/* sheet review: accuracy summary + key moments (Chess.com-style) */}
+      {isSheet && (review || reviewPct > 0) && (
+        <View className="px-4 mt-2.5">
+          {review ? (
+            <View className="rounded-2xl border border-line dark:border-line-d bg-card dark:bg-card-d px-4 py-3">
+              <View className="flex-row items-center justify-between">
+                <View className="items-center flex-1">
+                  <Text className="text-[20px] font-extrabold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{review.whiteAccuracy}%</Text>
+                  <Text className="text-[11px] text-sub dark:text-sub-d mt-0.5">{t('save.white')}</Text>
+                </View>
+                <Text className="text-[10px] font-bold uppercase text-sub dark:text-sub-d" style={{ letterSpacing: 0.5 }}>{t('gameReview.accuracy')}</Text>
+                <View className="items-center flex-1">
+                  <Text className="text-[20px] font-extrabold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{review.blackAccuracy}%</Text>
+                  <Text className="text-[11px] text-sub dark:text-sub-d mt-0.5">{t('save.black')}</Text>
+                </View>
+              </View>
+              {(() => {
+                const tot = {
+                  b: review.counts.white.blunder + review.counts.black.blunder,
+                  m: review.counts.white.mistake + review.counts.black.mistake,
+                  i: review.counts.white.inaccuracy + review.counts.black.inaccuracy,
+                };
+                return (tot.b || tot.m || tot.i) ? (
+                  <View className="flex-row items-center justify-center gap-3 mt-2 flex-wrap">
+                    {tot.b > 0 && <Text className="text-[12px] font-medium" style={{ color: '#C2533F' }}>● {t('gameReview.blunderN', { n: tot.b })}</Text>}
+                    {tot.m > 0 && <Text className="text-[12px] font-medium text-amber">● {t('gameReview.mistakeN', { n: tot.m })}</Text>}
+                    {tot.i > 0 && <Text className="text-[12px] text-sub dark:text-sub-d">● {t('gameReview.inaccuracyN', { n: tot.i })}</Text>}
+                  </View>
+                ) : null;
+              })()}
+              {review.keyMoments.length > 0 && (
+                <View className="mt-2.5">
+                  <Text className="text-[11px] font-semibold uppercase text-sub dark:text-sub-d mb-1.5" style={{ letterSpacing: 0.4 }}>{t('gameReview.keyMoments')}</Text>
+                  <View className="flex-row flex-wrap gap-1.5">
+                    {review.keyMoments.map((k) => {
+                      const moveNo = Math.floor(k.ply / 2) + 1;
+                      const isBlunder = k.quality === 'blunder';
+                      return (
+                        <Pressable key={k.ply} onPress={() => goPly(k.ply + 1)} className="px-2 py-1 rounded-lg border"
+                          style={{ borderColor: isBlunder ? 'rgba(194,83,63,0.5)' : 'rgba(168,122,38,0.5)', backgroundColor: isBlunder ? 'rgba(194,83,63,0.12)' : 'rgba(168,122,38,0.12)' }}>
+                          <Text className="text-[12px] font-semibold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>
+                            {moveNo}{k.ply % 2 === 0 ? '.' : '…'}{k.san}{isBlunder ? '??' : '?'}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+            </View>
+          ) : (
+            <Text className="text-center text-[12px] text-sub dark:text-sub-d">{t('gameReview.reviewing', { pct: reviewPct })}</Text>
+          )}
+        </View>
+      )}
 
       {/* move strip + nav */}
       <View className="px-4 pt-2.5">
@@ -306,6 +418,7 @@ export default function Review() {
               <Pressable
                 key={i} onLayout={(e) => { chipX.current[i] = e.nativeEvent.layout.x; }}
                 onPress={() => goPly(i + 1)}
+                style={!active && isSheet ? qualityStyle(p.quality) : undefined}
                 className={'min-h-[32px] px-2.5 rounded-lg flex-row items-center gap-1 ' + qualityClasses(isSheet ? p.quality : undefined, active)}>
                 {num ? <Text className={'text-[13px] ' + (active ? 'text-white/70' : 'text-ink/50 dark:text-ink-d/50')} style={{ fontVariant: ['tabular-nums'] }}>{num}</Text> : null}
                 <Text className={'text-[13px] font-medium ' + (active ? 'text-white' : 'text-ink dark:text-ink-d')} style={{ fontVariant: ['tabular-nums'] }}>{p.san}</Text>

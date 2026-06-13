@@ -33,7 +33,9 @@ const PALETTE = ['wP', 'wN', 'wB', 'wR', 'wQ', 'wK', 'bP', 'bN', 'bB', 'bR', 'bQ
 type Brush = (typeof PALETTE)[number] | 'erase';
 
 function Glyph({ piece, size }: { piece: PieceCode; size: number }) {
-  return <SvgXml xml={PIECE_SVG[piece]} width={size} height={size} />;
+  const svg = PIECE_SVG[piece];
+  if (!svg) return null; // malformed code → render nothing instead of crashing react-native-svg
+  return <SvgXml xml={svg} width={size} height={size} />;
 }
 
 // 180° board rotation — fixes a scan read from the opponent's side (every piece lands on the
