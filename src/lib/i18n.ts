@@ -43,7 +43,8 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     'onb2.title': 'Or your handwritten score sheet.',
     'onb2.body': 'Photograph your moves and review the whole game, move by move.',
     // Paywall
-    'pw.title': 'Get unlimited\nchess analysis',
+    'pw.title': 'A coach in\nyour pocket.',
+    'pw.planFor': 'Your plan · {goal}',
     'pw.benefit1': 'Unlimited position & game scans',
     'pw.benefit2': 'Full-depth Stockfish, all top lines',
     'pw.benefit3': 'Review whole games from score sheets',
@@ -156,7 +157,8 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     'onb2.title': 'Hoặc biên bản viết tay của bạn.',
     'onb2.body': 'Chụp các nước đi và xem lại cả ván, từng nước một.',
     // Paywall
-    'pw.title': 'Phân tích cờ\nkhông giới hạn',
+    'pw.title': 'Huấn luyện viên\ntrong túi bạn.',
+    'pw.planFor': 'Gói cho bạn · {goal}',
     'pw.benefit1': 'Quét thế cờ & ván đấu không giới hạn',
     'pw.benefit2': 'Stockfish phân tích sâu, mọi nước hay nhất',
     'pw.benefit3': 'Xem lại cả ván từ biên bản',
