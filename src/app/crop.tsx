@@ -30,9 +30,10 @@ const MIN = 44;     // keep each handle in its corner quadrant
 const MIN_SHARPNESS = 40;
 
 export default function Crop() {
-  const params = useLocalSearchParams<{ uri: string; mode?: string; w?: string; h?: string }>();
+  const params = useLocalSearchParams<{ uri: string; mode?: string; w?: string; h?: string; append?: string }>();
   const uri = params.uri;
   const isSheet = params.mode === 'sheet';
+  const isAppend = params.append === '1';
   const { t } = useApp();
   const insets = useSafeAreaInsets();
 
@@ -159,7 +160,7 @@ export default function Crop() {
   async function recognize(correctedUri: string) {
     setBusy(true);
     try {
-      await processScan(correctedUri, isSheet, setStage);
+      await processScan(correctedUri, isSheet, setStage, isAppend);
     } catch (e) {
       clearScan();
       setBusy(false);
@@ -245,7 +246,9 @@ export default function Crop() {
           <Icon name="x" size={20} color="#fff" />
         </Pressable>
         <Text className="text-white text-[15px] font-semibold">{t('crop.title')}</Text>
-        <View className="w-11" />
+        <Pressable onPress={() => { if (!busy) recognize(uri); }} hitSlop={8} className="h-11 px-2 items-center justify-center">
+          <Text className="text-sage text-[14px] font-semibold">{t('crop.whole')}</Text>
+        </Pressable>
       </View>
 
       <View style={{ flex: 1 }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>

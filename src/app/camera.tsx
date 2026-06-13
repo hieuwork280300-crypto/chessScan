@@ -3,7 +3,7 @@
 // both sources; recognition happens in lib/scanFlow via the crop screen.
 
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
@@ -11,6 +11,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
+import { processScan } from '@/lib/scanFlow';
+import { clearScan } from '@/lib/scanStore';
+import type { ScanStage } from '@/lib/recognition';
 import { useApp } from '@/lib/AppContext';
 import { C } from '@/constants/colors';
 
@@ -29,20 +32,43 @@ function CornerFrame() {
 }
 
 export default function Camera() {
-  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const { mode, append } = useLocalSearchParams<{ mode?: string; append?: string }>();
   const { t } = useApp();
   const isSheet = mode === 'sheet';
+  const isAppend = append === '1'; // scanning another page to merge into the current game
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
   const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<ScanStage>('prepare');
 
-  // Every source (capture + gallery) routes through the crop screen → analyze. Same for both modes.
+  // Camera captures (physical boards, perspective) route through the crop screen. Same for photos
+  // that came from a real camera. Screenshots / digital diagrams are already flat 2D — they need
+  // no perspective warp, so they skip crop and recognize directly (matches how rivals scan a
+  // shared screenshot in one tap, and avoids warping a clean board).
   function toCrop(uri: string, w?: number, h?: number) {
     router.push({
       pathname: '/crop',
-      params: { uri, mode: isSheet ? 'sheet' : 'position', w: String(w ?? 0), h: String(h ?? 0) },
+      params: { uri, mode: isSheet ? 'sheet' : 'position', w: String(w ?? 0), h: String(h ?? 0), append: isAppend ? '1' : '0' },
     });
+  }
+
+  async function recognizeDirect(uri: string) {
+    if (busy) return;
+    setBusy(true);
+    setStage('prepare');
+    try {
+      await processScan(uri, isSheet, setStage, isAppend);
+    } catch (e) {
+      clearScan();
+      setBusy(false);
+      const quota = /429|quota|exhausted/i.test(String(e));
+      Alert.alert(
+        quota ? t('cam.quotaTitle') : t('cam.errTitle'),
+        quota ? t('cam.quotaBody') : t('cam.errBody'),
+        [{ text: 'OK' }],
+      );
+    }
   }
 
   async function capture() {
@@ -58,10 +84,14 @@ export default function Camera() {
 
   async function pickGallery() {
     if (busy) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1 });
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1, exif: true });
     if (res.canceled) return;
     const a = res.assets[0];
-    if (a?.uri) toCrop(a.uri, a.width, a.height);
+    if (!a?.uri) return;
+    // No camera maker in EXIF → a screenshot / downloaded diagram (flat 2D): skip crop+warp.
+    const isScreenshot = !(a.exif?.Make || a.exif?.LensMake);
+    if (isScreenshot) recognizeDirect(a.uri);
+    else toCrop(a.uri, a.width, a.height);
   }
 
   // permission states
@@ -133,6 +163,9 @@ export default function Camera() {
       {busy && (
         <View className="absolute inset-0 items-center justify-center" style={{ backgroundColor: 'rgba(8,9,11,0.7)' }}>
           <ActivityIndicator color={C.sage} size="large" />
+          <Text className="text-white text-[15px] font-medium mt-3">
+            {stage === 'read' ? t('cam.recognizing') : t('crop.preparing')}
+          </Text>
         </View>
       )}
     </View>

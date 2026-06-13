@@ -38,8 +38,9 @@ function Input(props: React.ComponentProps<typeof TextInput>) {
   );
 }
 
-export function SaveGameDialog({ visible, isPosition, defaultTitle, onSave, onCancel }: {
+export function SaveGameDialog({ visible, isPosition, defaultTitle, defaults, onSave, onCancel }: {
   visible: boolean; isPosition: boolean; defaultTitle: string;
+  defaults?: Partial<SaveForm>;
   onSave: (form: SaveForm) => void; onCancel: () => void;
 }) {
   const { t, profile } = useApp();
@@ -49,6 +50,8 @@ export function SaveGameDialog({ visible, isPosition, defaultTitle, onSave, onCa
     white: profile.defaultColor === 'white' ? profile.displayName : '',
     black: profile.defaultColor === 'black' ? profile.displayName : '',
     result: '*',
+    // Values read off the scanned sheet (players/date/event/round/result) override the blanks.
+    ...defaults,
   }));
   const set = <K extends keyof SaveForm>(k: K, v: SaveForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 

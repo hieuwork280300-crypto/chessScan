@@ -24,7 +24,7 @@ import { fenAtPly } from '@/lib/validation';
 import { addGame, newGameId, shortDate } from '@/lib/games';
 import { STD_FEN, SCAN_FEN, STARTING_FEN } from '@/constants/chess';
 import { C, ink, sub } from '@/constants/colors';
-import type { MultiPVLine, Ply, ReviewMode, SavedGame } from '@/types/chess';
+import type { MultiPVLine, Ply, Result, ReviewMode, SavedGame } from '@/types/chess';
 
 function qualityClasses(q: string | undefined, active: boolean): string {
   if (active) return 'bg-sage';
@@ -140,9 +140,27 @@ export default function Review() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, posFen]);
 
+  // Prefill the Save form from the sheet's scanned header (players/date/event/round/result).
+  const saveDefaults = useMemo<Partial<SaveForm> | undefined>(() => {
+    if (!isSheet || scan?.mode !== 'sheet') return undefined;
+    const m = scan.sheetMeta;
+    const d: Partial<SaveForm> = {};
+    if (m?.white) d.white = m.white;
+    if (m?.black) d.black = m.black;
+    if (m?.event) d.event = m.event;
+    if (m?.date) d.date = m.date;
+    if (m?.round) d.round = m.round;
+    const rmap: Record<string, Result> = { '1-0': '1-0', '0-1': '0-1', '1/2-1/2': '½-½', '½-½': '½-½' };
+    if (scan.result && rmap[scan.result]) d.result = rmap[scan.result];
+    return Object.keys(d).length ? d : undefined;
+  }, [isSheet, scan]);
+
+  const sheetName = scan?.mode === 'sheet' && scan.sheetMeta?.white && scan.sheetMeta?.black
+    ? `${scan.sheetMeta.white} vs ${scan.sheetMeta.black}` : '';
+
   const [sel, setSel] = useState(0);
   const [ply, setPly] = useState(0);
-  const [title, setTitle] = useState(params.title || (isSheet ? 'Club game · Jun 5' : 'Position scan · Jun 5'));
+  const [title, setTitle] = useState(params.title || (isSheet ? (sheetName || 'Game review') : 'Position scan'));
   const [editing, setEditing] = useState(false);
   const [showSave, setShowSave] = useState(false);
   const [meta, setMeta] = useState<SaveForm | null>(null);
@@ -334,7 +352,7 @@ export default function Review() {
       </View>
 
       <SaveGameDialog
-        visible={showSave} isPosition={!isSheet} defaultTitle={title}
+        visible={showSave} isPosition={!isSheet} defaultTitle={title} defaults={saveDefaults}
         onSave={onSaveConfirm} onCancel={() => setShowSave(false)}
       />
     </Screen>

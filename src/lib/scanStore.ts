@@ -3,7 +3,7 @@
 
 import type { Ply, ReviewMode, Square } from '@/types/chess';
 import type { MoveCell } from '@/lib/validation';
-import type { SheetMove } from '@/lib/recognition';
+import type { SheetMove, SheetMeta } from '@/lib/recognition';
 
 export interface ScanState {
   mode: ReviewMode;
@@ -22,6 +22,7 @@ export interface ScanState {
   result?: string;
   sheetMoves?: SheetMove[];    // raw recognized moves — editable + re-validatable in confirm-sheet
   uncertainMoves?: number[];   // OCR-flagged move numbers (amber)
+  sheetMeta?: SheetMeta;       // header fields read off the sheet (players/date/event/round)
 }
 
 let current: ScanState | null = null;

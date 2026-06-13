@@ -206,6 +206,12 @@ export default function ConfirmSheet() {
     patchScan({ plies, cells });
     router.push({ pathname: '/review', params: { mode: 'sheet' } });
   }
+  // Multi-page: persist the current (possibly edited) moves, then scan another page that gets
+  // chained on — for games that run across two sheets / front+back.
+  function addPage() {
+    patchScan({ sheetMoves: moves, uncertainMoves: uncertain });
+    router.push({ pathname: '/camera', params: { mode: 'sheet', append: '1' } });
+  }
 
   function Cell({ cell }: { cell?: ICell }) {
     if (!cell) return <View className="flex-1 min-h-[40px]" />;
@@ -316,6 +322,10 @@ export default function ConfirmSheet() {
       </View>
 
       <View className="px-6 border-t border-line dark:border-line-d" style={{ paddingTop: 12, paddingBottom: insets.bottom + 10 }}>
+        <Pressable onPress={addPage} className="flex-row items-center justify-center gap-1.5 h-11 mb-2 rounded-2xl border border-line dark:border-line-d active:opacity-80">
+          <Icon name="sheet" size={16} color={C.sage} />
+          <Text className="text-sage text-[14px] font-semibold">{t('csheet.addPage')}</Text>
+        </Pressable>
         <PrimaryButton onPress={startReview} icon="play" disabled={hasIllegal}>
           {t('csheet.start')}
         </PrimaryButton>

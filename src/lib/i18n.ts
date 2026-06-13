@@ -78,7 +78,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     'crop.preparing': 'Preparing image…',
     'crop.blurTitle': 'Image looks blurry',
     'crop.blurBody': 'Place the 4 corners exactly on the board and retake closer / sharper for the best read.',
-    'crop.retake': 'Retake', 'crop.analyzeAnyway': 'Analyze anyway',
+    'crop.retake': 'Retake', 'crop.analyzeAnyway': 'Analyze anyway', 'crop.whole': 'Whole image',
     // Confirm position
     'cpos.retake': 'Retake', 'cpos.title': 'Check the position',
     'cpos.fromPhoto': 'From your photo',
@@ -102,6 +102,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     'csheet.illegal': 'Doesn’t fit the position', 'csheet.didYouMean': 'Did you mean:',
     'csheet.notLegal': '“{san}” isn’t legal here.', 'csheet.editManually': 'Edit manually',
     'csheet.start': 'Start review', 'csheet.fixFirst': 'Fix the highlighted move to continue',
+    'csheet.addPage': 'Add another page',
     'csheet.reviewValid': 'Review the first {n} legal moves',
     'csheet.recognized': 'Recognized moves', 'csheet.page': 'Page {n} of {total}',
     'csheet.editMove': 'Edit move {n} ({side})', 'csheet.editHint': 'Type the move, e.g. Nf3',
@@ -194,7 +195,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     'crop.preparing': 'Đang chuẩn bị ảnh…',
     'crop.blurTitle': 'Ảnh có vẻ mờ',
     'crop.blurBody': 'Đặt đúng 4 góc vào bàn cờ và chụp lại gần / rõ hơn để đọc tốt nhất.',
-    'crop.retake': 'Chụp lại', 'crop.analyzeAnyway': 'Vẫn phân tích',
+    'crop.retake': 'Chụp lại', 'crop.analyzeAnyway': 'Vẫn phân tích', 'crop.whole': 'Cả ảnh',
     // Confirm position
     'cpos.retake': 'Chụp lại', 'cpos.title': 'Kiểm tra thế cờ',
     'cpos.fromPhoto': 'Từ ảnh của bạn',
@@ -218,6 +219,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     'csheet.illegal': 'Không hợp với thế cờ', 'csheet.didYouMean': 'Có phải là:',
     'csheet.notLegal': '“{san}” không hợp lệ ở đây.', 'csheet.editManually': 'Sửa thủ công',
     'csheet.start': 'Bắt đầu xem lại', 'csheet.fixFirst': 'Sửa nước được tô sáng để tiếp tục',
+    'csheet.addPage': 'Thêm trang nữa',
     'csheet.reviewValid': 'Xem lại {n} nước hợp lệ đầu',
     'csheet.recognized': 'Các nước đã đọc', 'csheet.page': 'Trang {n}/{total}',
     'csheet.editMove': 'Sửa nước {n} ({side})', 'csheet.editHint': 'Nhập nước, vd Nf3',

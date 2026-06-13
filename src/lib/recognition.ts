@@ -43,12 +43,14 @@ export interface RecognizedPosition {
   notes?: string;
 }
 export interface SheetMove { moveNumber: number; white?: string; black?: string }
+export interface SheetMeta { white?: string; black?: string; event?: string; date?: string; round?: string }
 export interface RecognizedSheet {
   moves: SheetMove[];
   result?: string;
   uncertain: number[];  // move numbers flagged by OCR
   confidence: number;
   mock: boolean;
+  meta?: SheetMeta;     // header fields (player names, event, date, round) for the Save form
 }
 
 const POSITION_PROMPT = `You are reading a real chess position from a photograph.
@@ -78,7 +80,10 @@ Do not include markdown or explanation.`;
 const SHEET_PROMPT = `You are an expert at reading chess score sheets (handwritten or printed). The sheet is a table with a move-number column and two move columns (White, then Black) per row. Many sheets split the game into two halves side by side (e.g. moves 1–20 on the left, 21–40 on the right) — read the LEFT block top-to-bottom first, then the RIGHT block, keeping move numbers in order.
 
 Return ONLY JSON:
-{ "moves": [{ "moveNumber": number, "white": string, "black": string }], "result": "1-0"|"0-1"|"1/2-1/2"|"*", "confidence": number, "uncertainMoves": number[] }
+{ "moves": [{ "moveNumber": number, "white": string, "black": string }], "result": "1-0"|"0-1"|"1/2-1/2"|"*", "confidence": number, "uncertainMoves": number[], "whiteName": string, "blackName": string, "event": string, "date": string, "round": string }
+
+HEADER (read the top of the sheet, omit any field that isn't written — empty string):
+- "whiteName"/"blackName": the two players' names. "event": tournament/club name. "round": round number. "date": the game date as YYYY.MM.DD (convert any written format).
 
 CHESS NOTATION (SAN):
 - Pieces: K=King, Q=Queen, R=Rook, B=Bishop, N=Knight. A handwritten Knight may be written "N", "Kt", or look like "h". NON-ENGLISH SHEETS: Russian players write "К" (and often a Latin "K") for the KNIGHT — if a move like "Kf3"/"Kd5" is only legal as a knight, it IS a knight (output "N"). German "S"=Knight, "L"=Bishop, "T"=Rook, "D"=Queen. Always OUTPUT standard English SAN (K is King only when it is genuinely a king move). Pawn moves have NO piece letter (e.g. "e4", "exd5", "d8=Q").
@@ -461,14 +466,20 @@ export async function recognizeScoreSheet(imageUri?: string, onStage?: (s: ScanS
   onStage?.('read');
   const x = (await callGemini(MODEL_SHEET, SHEET_PROMPT, base64, 0, SHEET_THINKING_BUDGET)) as {
     moves?: SheetMove[]; result?: string; uncertainMoves?: number[]; confidence?: number;
+    whiteName?: string; blackName?: string; event?: string; date?: string; round?: string;
   };
   if (!x || !Array.isArray(x.moves)) throw new Error('Gemini: bad sheet shape');
+  const clean = (s?: string) => (typeof s === 'string' && s.trim() ? s.trim() : undefined);
   return {
     moves: x.moves,
     result: x.result,
     uncertain: Array.isArray(x.uncertainMoves) ? x.uncertainMoves : [],
     confidence: typeof x.confidence === 'number' ? x.confidence : 0.7,
     mock: false,
+    meta: {
+      white: clean(x.whiteName), black: clean(x.blackName),
+      event: clean(x.event), date: clean(x.date), round: clean(x.round),
+    },
   };
 }
 
