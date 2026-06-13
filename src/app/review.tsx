@@ -357,7 +357,6 @@ export default function Review() {
         <View className="flex-row items-center justify-center gap-2 mt-1.5">
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: verdict.color }} />
           <Text className="text-[13.5px] font-bold" style={{ color: verdict.color }}>{t(verdict.key)}</Text>
-          <Text className="text-[12.5px] text-sub dark:text-sub-d" style={{ fontVariant: ['tabular-nums'] }}>· {t('gameReview.winChance')} {winPct}%</Text>
         </View>
       )}
 
