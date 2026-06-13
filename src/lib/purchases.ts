@@ -55,6 +55,13 @@ const STUB_ALLOWED = IS_EXPO_GO;
 // flow inside a dev build, set EXPO_PUBLIC_FORCE_PAYWALL=1 in .env and restart Metro with `-c`.
 const DEV_UNLOCK = __DEV__ && process.env.EXPO_PUBLIC_FORCE_PAYWALL !== '1';
 
+// TEST BUILDS (e.g. TestFlight): a release build has DEV_UNLOCK=false, so without a configured
+// RevenueCat the paywall would BLOCK every tester (purchases throw). Set EXPO_PUBLIC_FREE_ACCESS=1
+// in the build's env to grant Pro so external testers can actually use the app. This works in
+// release too — ⚠️ MUST be unset / 0 for the real production launch (otherwise the app ships free).
+const FREE_ACCESS = process.env.EXPO_PUBLIC_FREE_ACCESS === '1';
+const GRANT_ACCESS = DEV_UNLOCK || FREE_ACCESS;
+
 export class StoreNotConfiguredError extends Error {
   constructor() {
     super('In-app purchases are not configured. Set EXPO_PUBLIC_RC_* keys and use a dev/prod build.');
@@ -109,7 +116,7 @@ async function packageForPlan(planId: string): Promise<any | null> {
 
 // Returns true if the user ends up entitled (purchased / already had it).
 export async function startTrial(planId: string): Promise<boolean> {
-  if (DEV_UNLOCK) { await setSubscribed(true); return true; }
+  if (GRANT_ACCESS) { await setSubscribed(true); return true; }
   if (!(await ensureConfigured())) {
     if (!STUB_ALLOWED) throw new StoreNotConfiguredError(); // real build w/o keys → fail loudly
     await delay(900); // Expo Go stub: simulate the StoreKit sheet
@@ -130,7 +137,7 @@ export async function startTrial(planId: string): Promise<boolean> {
 }
 
 export async function restorePurchases(): Promise<boolean> {
-  if (DEV_UNLOCK) return true;
+  if (GRANT_ACCESS) return true;
   if (!(await ensureConfigured())) {
     if (!STUB_ALLOWED) throw new StoreNotConfiguredError();
     await delay(700);
@@ -141,7 +148,7 @@ export async function restorePurchases(): Promise<boolean> {
 }
 
 export async function isSubscribed(): Promise<boolean> {
-  if (DEV_UNLOCK) return true;
+  if (GRANT_ACCESS) return true;
   if (!(await ensureConfigured())) {
     // Expo Go: read the local stub flag. Real build w/o keys: fail closed (not entitled).
     return STUB_ALLOWED ? loadSubscribed() : false;

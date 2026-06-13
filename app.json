@@ -9,7 +9,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.chessscan.app"
+      "bundleIdentifier": "com.chessscan.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.chessscan.app",
@@ -47,12 +50,6 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow Chess Scan to pick a chess photo from your library."
-        }
-      ],
-      [
-        "react-native-document-scanner-plugin",
-        {
-          "cameraPermission": "Allow Chess Scan to use the camera to scan and auto-crop boards and score sheets."
         }
       ]
     ],

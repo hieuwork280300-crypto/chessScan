@@ -11,6 +11,12 @@
       "distribution": "internal",
       "channel": "preview"
     },
+    "testflight": {
+      "extends": "production",
+      "autoIncrement": true,
+      "channel": "testflight",
+      "env": { "EXPO_PUBLIC_FREE_ACCESS": "1" }
+    },
     "production": {
       "autoIncrement": true,
       "channel": "production"

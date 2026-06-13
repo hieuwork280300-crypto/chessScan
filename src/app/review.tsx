@@ -17,6 +17,7 @@ import { useApp } from '@/lib/AppContext';
 import { computeLinePositions, fmtCp, fenToPos } from '@/lib/board';
 import { buildLines, GAME_PLIES } from '@/lib/mockData';
 import { sharePGN, copyText } from '@/lib/share';
+import { openInLichess } from '@/lib/lichess';
 import { buildPGN } from '@/lib/pgn';
 import { useEngine } from '@/lib/engine/EngineProvider';
 import { getScan } from '@/lib/scanStore';
@@ -246,12 +247,16 @@ export default function Review() {
       toast(t('gameReview.fenCopied'));
     }
   }
+  async function openLichess() {
+    const how = await openInLichess(isSheet ? { game: buildGame(meta) } : { fen: posFen });
+    if (how === 'pgn') toast(t('gameReview.pgnCopiedLichess'));
+  }
 
   return (
     <Screen edges={{ top: true, bottom: false }}>
       {/* header */}
       <View className="flex-row items-center justify-between px-2 gap-1">
-        <IconButton name="chevronLeft" label="Back" onPress={() => router.back()} />
+        <IconButton name="chevronLeft" label={t('common.back')} onPress={() => router.back()} />
         {editing ? (
           <TextInput
             autoFocus value={title} onChangeText={setTitle}
@@ -264,6 +269,9 @@ export default function Review() {
             <Icon name="pencil" size={12} color={sub(dark)} />
           </Pressable>
         )}
+        <Pressable onPress={openLichess} hitSlop={8} accessibilityLabel={t('gameReview.openLichess')} className="w-9 h-9 items-center justify-center rounded-full active:bg-black/5 dark:active:bg-white/10">
+          <Icon name="externalLink" size={19} color={C.sage} />
+        </Pressable>
         <SettingsButton />
       </View>
 
