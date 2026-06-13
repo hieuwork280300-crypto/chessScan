@@ -5,7 +5,9 @@ import { Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
+import { useApp } from '@/lib/AppContext';
 import { C } from '@/constants/colors';
+import { SocialProof } from '@/constants/socialProof';
 
 const FEATURES = [
   { emoji: '📸', title: 'Scan any position', sub: 'Photo, screenshot, or paper board → the best move in seconds.' },
@@ -14,6 +16,7 @@ const FEATURES = [
 ];
 
 export default function Welcome() {
+  const { t } = useApp();
   return (
     <Screen>
       <View className="flex-1 px-7 justify-center">
@@ -26,6 +29,14 @@ export default function Welcome() {
           </View>
           <Text className="mt-5 text-ink dark:text-ink-d" style={{ fontSize: 30, fontWeight: '700' }}>Chess Scan</Text>
           <Text className="mt-2 text-sub dark:text-sub-d text-center" style={{ fontSize: 16, lineHeight: 23, maxWidth: 300 }}>Scan any board. Get the best move in seconds.</Text>
+          {SocialProof.SHOW && (
+            <View className="flex-row items-center mt-3" style={{ gap: 7 }}>
+              <Text style={{ color: C.amber, fontSize: 13, letterSpacing: 1 }}>★★★★★</Text>
+              <Text className="text-ink dark:text-ink-d" style={{ fontSize: 13, fontWeight: '800' }}>{SocialProof.rating}</Text>
+              <Text className="text-sub dark:text-sub-d" style={{ fontSize: 13 }}>·</Text>
+              <Text className="text-sub dark:text-sub-d" style={{ fontSize: 13 }}>{t('pw.players', { count: SocialProof.players })}</Text>
+            </View>
+          )}
         </View>
 
         {/* features */}
