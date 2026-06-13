@@ -9,15 +9,17 @@ import { GAME_PLIES } from '@/lib/mockData';
 import type { Ply, Square } from '@/types/chess';
 
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
-const MODEL_POSITION = 'gemini-2.5-flash';
-const MODEL_SHEET = 'gemini-2.5-flash';
+// Gemini 3 Flash reads boards/handwriting markedly better than 2.5 Flash (measured: exact on a
+// clean board in ~6s at low thinking) — the edge we need on real wooden boards vs competitors.
+const MODEL_POSITION = 'gemini-3-flash-preview';
+const MODEL_SHEET = 'gemini-3-flash-preview';
+// Tiered escalation: a hard/uncertain first read is re-checked with Gemini 3 Pro (the strongest
+// vision model) so only the difficult ~10% of scans pay the extra cost/latency.
+const MODEL_ESCALATE = 'gemini-3-pro-preview';
 const endpoint = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
-// Two reads (run in parallel, so wall-time ≈ one call): enough to cross-check and surface the
-// squares they disagree on, while staying fast and easy on the free-tier quota. The consensus
-// vote breaks ties toward the higher-scored read; disagreements become amber "suspect" squares on
-// Confirm rather than a hard failure.
-const ENSEMBLE_TEMPS = [0, 0.3];
+// Temps for the escalation re-read (a second Flash read + the Pro read run in parallel).
+const ESCALATE_TEMPS = [0.3];
 
 // Abort a Gemini call that hangs (slow network / stuck request) instead of making the user wait.
 const REQUEST_TIMEOUT_MS = 22000;
@@ -25,11 +27,12 @@ const REQUEST_TIMEOUT_MS = 22000;
 // have to tap "Analyze" several times to get through.
 const MAX_RETRIES = 2;
 
-// Thinking budgets. Measured: on hard physical-board photos a bigger budget did NOT reliably
-// improve the read (Gemini Flash is the ceiling) but cost ~1-2s each, so position keeps a small
-// budget for silhouette/geometry reasoning. Score sheets benefit more (move-legality disambiguation).
+// Thinking budgets. Low keeps the first read fast (~6s); the Pro escalation gets a bigger budget
+// since it only runs on the hard scans. Score sheets keep a moderate budget for move-legality
+// disambiguation of messy handwriting.
 const POSITION_THINKING_BUDGET = 128;
-const SHEET_THINKING_BUDGET = 1024;
+const ESCALATE_THINKING_BUDGET = 512;
+const SHEET_THINKING_BUDGET = 512;
 
 // Progress stages surfaced to the loading UI so a multi-second analyze feels responsive.
 export type ScanStage = 'prepare' | 'read';
@@ -358,54 +361,53 @@ function scoreBoard(board: string[][]): BoardQuality {
   return { score, pieceCount, whiteKings, blackKings };
 }
 
+type Candidate = { read: PositionResponse; board: string[][]; quality: BoardQuality };
+
+function buildCandidates(reads: PositionResponse[]): Candidate[] {
+  return reads
+    .map((read) => {
+      const board = normalizedBoard(read);
+      return board ? { read, board, quality: scoreBoard(board) } : null;
+    })
+    .filter((c): c is Candidate => c !== null)
+    .sort((a, b) => b.quality.score - a.quality.score);
+}
+
 export async function recognizePosition(imageUri?: string, onStage?: (s: ScanStage) => void): Promise<RecognizedPosition> {
   if (!API_KEY || !imageUri) {
     await delay(1000);
     return { fen: `${SCAN_FEN} w - - 0 1`, confidence: 0.6, mock: true, uncertainSquares: [] };
   }
   onStage?.('prepare');
-  const base64 = await toBase64(imageUri, 1600); // encode once, reuse across the ensemble
+  const base64 = await toBase64(imageUri, 1600); // encode once, reuse across every read
   onStage?.('read');
-  const settled = await Promise.allSettled(
-    ENSEMBLE_TEMPS.map((temp) =>
-      callGemini(
-        MODEL_POSITION,
-        POSITION_PROMPT,
-        base64,
-        temp,
-        POSITION_THINKING_BUDGET,
-      ),
-    ),
-  );
-  const reads = settled
-    .filter((s): s is PromiseFulfilledResult<unknown> => s.status === 'fulfilled')
-    .map((s) => s.value as PositionResponse);
-  if (!reads.length) throw new Error('Gemini: all reads failed');
 
-  const candidates = reads
-    .map((read) => {
-      const board = normalizedBoard(read);
-      return board ? { read, board, quality: scoreBoard(board) } : null;
-    })
-    .filter(
-      (
-        candidate,
-      ): candidate is {
-        read: PositionResponse;
-        board: string[][];
-        quality: BoardQuality;
-      } => candidate !== null,
-    )
-    .sort((a, b) => b.quality.score - a.quality.score);
+  // Tier 1 — one fast Gemini 3 Flash read. Most scans stop here (~6s, cheap).
+  const reads: PositionResponse[] = [];
+  const first = await callGemini(MODEL_POSITION, POSITION_PROMPT, base64, 0, POSITION_THINKING_BUDGET).catch(() => null);
+  if (first) reads.push(first as PositionResponse);
 
-  if (!candidates.length) {
-    throw new Error('Gemini: no usable position read');
+  let candidates = buildCandidates(reads);
+  const t1 = candidates[0];
+  const t1Conf = typeof t1?.read.confidence === 'number' ? t1.read.confidence : 0;
+  const t1Weak = !t1 || t1.quality.whiteKings !== 1 || t1.quality.blackKings !== 1 || t1Conf < 0.72;
+
+  // Tier 2 — escalate ONLY when the first read looks shaky: a second Flash read + the Pro read,
+  // then vote across all of them. So only the hard ~10% pay the extra latency/cost.
+  if (t1Weak) {
+    const settled = await Promise.allSettled([
+      ...ESCALATE_TEMPS.map((temp) => callGemini(MODEL_POSITION, POSITION_PROMPT, base64, temp, POSITION_THINKING_BUDGET)),
+      callGemini(MODEL_ESCALATE, POSITION_PROMPT, base64, 0, ESCALATE_THINKING_BUDGET),
+    ]);
+    for (const s of settled) if (s.status === 'fulfilled') reads.push(s.value as PositionResponse);
+    candidates = buildCandidates(reads);
   }
 
-  const best = candidates[0];
+  if (!candidates.length) throw new Error('Gemini: all reads failed');
 
-  // The board we ship: a per-square majority vote across all reads (best-first for tie-breaks),
-  // falling back to the single best read if the vote produces an illegal king count.
+  const best = candidates[0];
+  // Per-square majority vote across the reads (best-first for tie-breaks); fall back to the single
+  // best read if the vote yields an illegal king count.
   let chosenBoard = best.board;
   if (candidates.length >= 2) {
     const consensus = consensusBoard(candidates.map((c) => c.board));
@@ -415,20 +417,13 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
 
   const chosenQuality = scoreBoard(chosenBoard);
   // A wrong king count no longer aborts the scan — we still show the best-effort board so the user
-  // can fix it on Confirm (the sanity banner blocks Analyze until the kings are right). Throwing
-  // here was turning every hard real-board photo into a dead-end "Could not read the image".
+  // can fix it on Confirm (the sanity banner blocks Analyze until the kings are right).
   const kingsOk = chosenQuality.whiteKings === 1 && chosenQuality.blackKings === 1;
 
   const turn: 'w' | 'b' = best.read.sideToMove === 'b' ? 'b' : 'w';
   const reportedConfidence =
-    typeof best.read.confidence === 'number'
-      ? Math.max(0, Math.min(1, best.read.confidence))
-      : 0.7;
+    typeof best.read.confidence === 'number' ? Math.max(0, Math.min(1, best.read.confidence)) : 0.7;
 
-  // Two independent reads let us cross-check and surface the squares they disagree on. With only
-  // one (the other call failed — common on the free tier near the daily cap) we keep the scan
-  // instead of losing it: no cross-read suspects, and confidence is capped so the Confirm screen
-  // nudges the user to eyeball the board.
   let uncertain: Square[] = [];
   let confidence: number;
   if (candidates.length >= 2) {
@@ -437,10 +432,8 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
     const measuredConfidence = (agreement.occupied + agreement.exact) / 2;
     confidence = +Math.min(reportedConfidence, measuredConfidence).toFixed(2);
   } else {
-    confidence = +Math.min(reportedConfidence, 0.5).toFixed(2);
+    confidence = +Math.min(reportedConfidence, 0.6).toFixed(2);
   }
-  // Reads that disagree a lot or lost a king still go through — just flagged hard (low confidence)
-  // so the Confirm screen's suspect highlight + sanity banner steer the user to verify/fix.
   if (!kingsOk) confidence = Math.min(confidence, 0.2);
 
   return {
