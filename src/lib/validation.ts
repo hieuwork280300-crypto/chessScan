@@ -2,7 +2,7 @@
 // truth for legality). Cascade-aware: the FIRST illegal move is flagged with legal suggestions
 // and replay stops there (a wrong move makes everything after it look illegal).
 
-import { Chess, type Move as CjsMove } from 'chess.js';
+import { Chess, type Move as CjsMove, type Square as CjsSquare } from 'chess.js';
 import { posToFen } from '@/lib/board';
 import type { Ply, Position, Square } from '@/types/chess';
 import type { SheetMove } from '@/lib/recognition';
@@ -206,6 +206,55 @@ export function fenAtPly(plies: Ply[], n: number): string {
     try { chess.move(plies[i].san); } catch { break; }
   }
   return chess.fen();
+}
+
+// ── Move-picker helpers ──────────────────────────────────────────────────────
+// Used by the score-sheet edit modal's tap-to-pick board. All three are thin
+// wrappers over chess.js so the modal never imports chess.js directly.
+
+// FEN of the position right BEFORE the cell at index `idx` in cells[] would be
+// applied. For idx === 0 returns the standard start FEN. For idx > plies.length
+// (cells past the first illegal move — "pending") the position is unknown and
+// we return null; callers must show a text-only fallback. For idx === plies.length
+// (the failing cell itself) returns the FEN at the failure point so the picker
+// can offer the right legal moves there.
+export function fenBeforeCell(plies: Ply[], idx: number): string | null {
+  if (idx < 0 || idx > plies.length) return null;
+  const chess = new Chess();
+  for (let i = 0; i < idx; i++) {
+    try { chess.move(plies[i].san); } catch { return null; }
+  }
+  return chess.fen();
+}
+
+// Destination squares for whichever piece sits on `from` in `fen`. Empty list
+// when the square is empty, holds an opponent's piece (chess.js filters by
+// side-to-move), or the piece has no legal moves. Single source of truth = chess.js.
+export function legalDestsFrom(fen: string, from: Square): Square[] {
+  try {
+    const chess = new Chess(fen);
+    return chess.moves({ square: from as CjsSquare, verbose: true }).map((m) => m.to as Square);
+  } catch {
+    return [];
+  }
+}
+
+// Canonical chess.js SAN for a from→to move, with optional promotion piece.
+// Returns null when the move is illegal — callers should show an overlay for
+// promotion ambiguity (rank 1/8 + pawn) before calling without `promotion`.
+export function sanForMove(
+  fen: string,
+  from: Square,
+  to: Square,
+  promotion?: 'q' | 'r' | 'b' | 'n',
+): string | null {
+  try {
+    const chess = new Chess(fen);
+    const mv = chess.move({ from, to, promotion });
+    return mv?.san ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export function validateSheet(moves: SheetMove[], uncertain: number[] = [], result?: string): ValidatedSheet {
