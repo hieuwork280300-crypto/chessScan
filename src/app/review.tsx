@@ -178,6 +178,10 @@ export default function Review() {
   const arrows = arrowMove ? [{ from: arrowMove.from, to: arrowMove.to, glow: sel === 0, color: C.sage, opacity: 0.9 }] : null;
   const lastMove = safePly > 0 ? plies[safePly - 1] : null;
 
+  // Position scan: the engine's single best move + its eval, for a clear headline callout.
+  const bestMove = !isSheet ? lines[0]?.plies?.[0]?.san : undefined;
+  const bestCp = lines[0]?.evalCp ?? 0;
+
   function selectLine(i: number) {
     if (i !== sel) { setSel(i); setPly(0); }
   }
@@ -247,6 +251,21 @@ export default function Review() {
         <EvalBar cp={boardCp} height={BOARD} dark={dark} />
         <Board position={boardPos} size={BOARD} arrows={arrows} dark={dark} lastMove={lastMove} />
       </View>
+
+      {/* position scan: a clear "best move" callout — the answer the user came for */}
+      {!isSheet && bestMove && (
+        <View className="flex-row items-center justify-center gap-2 mt-2.5">
+          <Text className="text-[12px] font-semibold uppercase text-sub dark:text-sub-d" style={{ letterSpacing: 0.6 }}>
+            {t('gameReview.bestMove')}
+          </Text>
+          <View className="rounded-lg bg-sage px-2.5 py-1">
+            <Text className="text-white text-[15px] font-bold" style={{ fontVariant: ['tabular-nums'] }}>{bestMove}</Text>
+          </View>
+          <Text className="text-[14px] font-bold" style={{ color: bestCp >= 0 ? C.sage : '#C2533F', fontVariant: ['tabular-nums'] }}>
+            {analyzing ? '…' : fmtCp(bestCp)}
+          </Text>
+        </View>
+      )}
 
       {/* move strip + nav */}
       <View className="px-4 pt-2.5">

@@ -17,7 +17,7 @@ import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { SvgXml } from 'react-native-svg';
 import { fenToPos, posToFen } from '@/lib/board';
-import { FILES, SCAN_FEN } from '@/constants/chess';
+import { FILES, SCAN_FEN, STD_FEN } from '@/constants/chess';
 import { PIECE_SVG } from '@/constants/pieces';
 import { C } from '@/constants/colors';
 import { getScan, patchScan } from '@/lib/scanStore';
@@ -98,6 +98,14 @@ export default function ConfirmPosition() {
     setSuspect((s) => s.map(rotateSquare));
     setSel(null);
   }
+  function resetStart() {
+    setPos(fenToPos(STD_FEN));
+    setSuspect([]); setSel(null); setBrush(null);
+  }
+  function clearBoard() {
+    setPos({});
+    setSuspect([]); setSel(null); setBrush(null);
+  }
 
   const issues = positionIssues(pos, turn);
 
@@ -149,10 +157,20 @@ export default function ConfirmPosition() {
         </View>
 
         <View className="items-center mt-3">
-          <Pressable onPress={flip} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
-            <Icon name="rotate" size={14} color={C.sub} />
-            <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.flip')}</Text>
-          </Pressable>
+          <View className="flex-row items-center" style={{ gap: 8 }}>
+            <Pressable onPress={flip} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
+              <Icon name="rotate" size={14} color={C.sub} />
+              <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.flip')}</Text>
+            </Pressable>
+            <Pressable onPress={resetStart} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
+              <Icon name="retry" size={13} color={C.sub} />
+              <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.reset')}</Text>
+            </Pressable>
+            <Pressable onPress={clearBoard} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
+              <Icon name="trash" size={13} color={C.sub} />
+              <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.clear')}</Text>
+            </Pressable>
+          </View>
           {maybeFlipped && (
             <Text className="text-[12px] text-amber mt-1.5 text-center px-4">{t('cpos.flipHint')}</Text>
           )}

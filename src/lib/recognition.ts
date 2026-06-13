@@ -16,7 +16,7 @@ const endpoint = (model: string) => `https://generativelanguage.googleapis.com/v
 // Read twice, then choose the most structurally plausible complete position. Per-square voting
 // with only two reads is unsafe: every disagreement is a tie and previously favored the first
 // read, which could turn a useful second read into an empty board.
-const ENSEMBLE_TEMPS = [0, 0.3];
+const ENSEMBLE_TEMPS = [0, 0.25, 0.5];
 
 // Abort a Gemini call that hangs (slow network / stuck request) instead of making the user wait.
 const REQUEST_TIMEOUT_MS = 30000;
@@ -212,6 +212,34 @@ function boardAgreement(a: string[][], b: string[][]): {
   };
 }
 
+// Per-square majority vote across the ensemble reads (passed best-scored first so ties favor the
+// stronger read). More robust than trusting one whole read — a piece only survives if the models
+// agree on it, which kills most one-off misreads.
+function consensusBoard(boards: string[][][]): string[][] {
+  const out = Array.from({ length: 8 }, () => Array<string>(8).fill(''));
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const counts = new Map<string, number>();
+      for (const b of boards) {
+        const v = b[r][f] ?? '';
+        counts.set(v, (counts.get(v) ?? 0) + 1);
+      }
+      let bestVal = boards[0][r][f] ?? '';
+      let bestCount = -1;
+      const seen = new Set<string>();
+      for (const b of boards) {       // best-first order → ties resolve to the top read
+        const v = b[r][f] ?? '';
+        if (seen.has(v)) continue;
+        seen.add(v);
+        const c = counts.get(v) ?? 0;
+        if (c > bestCount) { bestCount = c; bestVal = v; }
+      }
+      out[r][f] = bestVal;
+    }
+  }
+  return out;
+}
+
 // Convert an 8x8 grid (board[0]=rank8, file a→h) into a FEN placement field.
 function gridToFen(board: string[][], turn: 'w' | 'b'): string {
   const ranks = board.slice(0, 8).map((row) => {
@@ -369,7 +397,18 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
   }
 
   const best = candidates[0];
-  if (best.quality.whiteKings !== 1 || best.quality.blackKings !== 1) {
+
+  // The board we ship: a per-square majority vote across all reads (best-first for tie-breaks),
+  // falling back to the single best read if the vote produces an illegal king count.
+  let chosenBoard = best.board;
+  if (candidates.length >= 2) {
+    const consensus = consensusBoard(candidates.map((c) => c.board));
+    const cq = scoreBoard(consensus);
+    if (cq.whiteKings === 1 && cq.blackKings === 1) chosenBoard = consensus;
+  }
+
+  const chosenQuality = scoreBoard(chosenBoard);
+  if (chosenQuality.whiteKings !== 1 || chosenQuality.blackKings !== 1) {
     throw new Error('Gemini: could not identify both kings');
   }
 
@@ -402,7 +441,7 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
   }
 
   return {
-    fen: gridToFen(best.board, turn),
+    fen: gridToFen(chosenBoard, turn),
     confidence,
     mock: false,
     uncertainSquares: uncertain,

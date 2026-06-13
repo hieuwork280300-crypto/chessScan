@@ -68,6 +68,8 @@ export default function Crop() {
 
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<ScanStage>('prepare');
+  // Corner currently being dragged + its live position — drives the magnifier loupe.
+  const [active, setActive] = useState<{ which: keyof WarpQuad; point: WarpPoint } | null>(null);
   const warpRef = useRef<PerspectiveWarpHandle>(null);
 
   // Refs so the PanResponder closures (created once) read current state.
@@ -102,13 +104,17 @@ export default function Crop() {
       onPanResponderGrant: () => {
         const current = quadRef.current?.[which];
         startRef.current = current ? { ...current } : null;
+        if (current) setActive({ which, point: { ...current } });
       },
       onPanResponderMove: (_e, g) => {
         const s = startRef.current;
         if (!s) return;
         const next = clamp({ x: s.x + g.dx, y: s.y + g.dy }, which);
         setQuad((current) => (current ? { ...current, [which]: next } : current));
+        setActive({ which, point: next });
       },
+      onPanResponderRelease: () => setActive(null),
+      onPanResponderTerminate: () => setActive(null),
     });
   }
   const tl = useRef(corner('tl')).current;
@@ -176,7 +182,7 @@ export default function Crop() {
     try {
       const width = (distance(quad.tl, quad.tr) + distance(quad.bl, quad.br)) / 2;
       const height = (distance(quad.tl, quad.bl) + distance(quad.tr, quad.br)) / 2;
-      const maxOutput = isSheet ? 1400 : 1024;
+      const maxOutput = isSheet ? 1400 : 1280;
       const ratio = isSheet ? Math.max(0.45, Math.min(2.2, width / height)) : 1;
       const outputWidth = ratio >= 1 ? maxOutput : Math.round(maxOutput * ratio);
       const outputHeight = ratio >= 1 ? Math.round(maxOutput / ratio) : maxOutput;
@@ -256,6 +262,22 @@ export default function Crop() {
             {handle('tr', tr.panHandlers, quad.tr.x, quad.tr.y)}
             {handle('bl', bl.panHandlers, quad.bl.x, quad.bl.y)}
             {handle('br', br.panHandlers, quad.br.x, quad.br.y)}
+            {active && (() => {
+              const L = 124, Z = 2.6, p = active.point;
+              let lt = p.y - L - 28;
+              if (lt < 4) lt = Math.min(p.y + 28, box.h - L - 4);
+              const ll = Math.max(4, Math.min(p.x - L / 2, box.w - L - 4));
+              const ox = L / 2 - (p.x - disp.x) * Z;
+              const oy = L / 2 - (p.y - disp.y) * Z;
+              return (
+                <View pointerEvents="none" style={{ position: 'absolute', left: ll, top: lt, width: L, height: L, borderRadius: L / 2, overflow: 'hidden', borderWidth: 2, borderColor: '#fff', backgroundColor: '#0c0d0f' }}>
+                  <Image source={{ uri }} resizeMode="stretch" style={{ position: 'absolute', left: ox, top: oy, width: disp.w * Z, height: disp.h * Z }} />
+                  <View style={{ position: 'absolute', left: L / 2 - 0.5, top: 0, width: 1, height: L, backgroundColor: 'rgba(255,255,255,0.55)' }} />
+                  <View style={{ position: 'absolute', top: L / 2 - 0.5, left: 0, height: 1, width: L, backgroundColor: 'rgba(255,255,255,0.55)' }} />
+                  <View style={{ position: 'absolute', left: L / 2 - 7, top: L / 2 - 7, width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: C.sage }} />
+                </View>
+              );
+            })()}
           </>
         )}
       </View>
