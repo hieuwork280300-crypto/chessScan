@@ -272,6 +272,16 @@ export const PerspectiveWarp = forwardRef<PerspectiveWarpHandle>(
       try {
         const directory = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
         if (!directory) throw new Error('No writable image directory');
+        // Drop earlier de-warped files — only the latest is ever needed (it backs the confirm
+        // screen's "original" preview), so they would otherwise pile up in the cache. Best-effort.
+        try {
+          const existing = await FileSystem.readDirectoryAsync(directory);
+          await Promise.all(
+            existing
+              .filter((name) => name.startsWith('chess-scan-warp-') && name.endsWith('.jpg'))
+              .map((name) => FileSystem.deleteAsync(directory + name, { idempotent: true })),
+          );
+        } catch { /* cleanup is best-effort — never block the scan on it */ }
         const uri = `${directory}chess-scan-warp-${message.id}.jpg`;
         await FileSystem.writeAsStringAsync(uri, message.base64, {
           encoding: FileSystem.EncodingType.Base64,
