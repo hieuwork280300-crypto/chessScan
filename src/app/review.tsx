@@ -43,7 +43,7 @@ function PVRow({ line, selected, badge, onSelect }: {
   return (
     <Pressable
       onPress={onSelect}
-      className={'justify-center px-3 py-3 border-l-[3px] ' +
+      className={'flex-1 justify-center px-3 py-3 border-l-[3px] ' +
         (selected ? 'bg-sage/10 border-sage' : 'bg-card dark:bg-card-d border-transparent')}>
       <View className="flex-row items-center gap-2.5">
         <Text className={'w-[44px] text-[14px] font-bold ' + (evalPos ? 'text-sage' : 'text-sub dark:text-sub-d')} style={{ fontVariant: ['tabular-nums'] }}>
@@ -313,7 +313,8 @@ export default function Review() {
         </View>
       </View>
 
-      {/* multi-PV — natural-height rows (a single line no longer balloons), scrolls if they overflow */}
+      {/* multi-PV — with ≥2 lines the rows stretch to fill the panel evenly (no empty gap); a lone
+          line stays compact (no ballooning). */}
       <View className="flex-1 px-4 pt-3 pb-3">
         {analyzing && (
           <View className="flex-row items-center gap-2 pb-2 px-1">
@@ -321,15 +322,13 @@ export default function Review() {
             <Text className="text-[12px] text-sub dark:text-sub-d">{t('gameReview.analyzing')}</Text>
           </View>
         )}
-        <ScrollView showsVerticalScrollIndicator={false}>
-          <View className="rounded-[12px] overflow-hidden border border-line dark:border-line-d">
-            {lines.map((l, i) => (
-              <View key={i} className={i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : ''}>
-                <PVRow line={l} selected={sel === i} badge={i === 0 ? (l.badge || 'best') : null} onSelect={() => selectLine(i)} />
-              </View>
-            ))}
-          </View>
-        </ScrollView>
+        <View className={(lines.length >= 2 ? 'flex-1 ' : '') + 'rounded-[12px] overflow-hidden border border-line dark:border-line-d'}>
+          {lines.map((l, i) => (
+            <View key={i} className={(lines.length >= 2 ? 'flex-1 ' : '') + (i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : '')}>
+              <PVRow line={l} selected={sel === i} badge={i === 0 ? (l.badge || 'best') : null} onSelect={() => selectLine(i)} />
+            </View>
+          ))}
+        </View>
       </View>
 
       {/* bottom actions */}
