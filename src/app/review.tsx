@@ -352,38 +352,32 @@ export default function Review() {
         </Text>
       )}
 
-      {/* sheet review: accuracy summary + key moments (Chess.com-style) */}
-      {isSheet && (review || reviewPct > 0) && (
-        <View className="px-4 mt-2.5">
-          {review ? (
-            <View className="rounded-2xl border border-line dark:border-line-d bg-card dark:bg-card-d px-4 py-3">
-              <View className="flex-row items-center justify-between">
-                <View className="items-center flex-1">
-                  <Text className="text-[20px] font-extrabold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{review.whiteAccuracy}%</Text>
-                  <Text className="text-[11px] text-sub dark:text-sub-d mt-0.5">{t('save.white')}</Text>
+      {/* sheet review: blunder/mistake counts + tappable key moments (the eval bar already shows
+          who's ahead, so no accuracy %). Hidden entirely for a clean game. */}
+      {isSheet && (() => {
+        if (!review) {
+          return reviewPct > 0
+            ? <Text className="text-center text-[12px] text-sub dark:text-sub-d px-4 mt-2.5">{t('gameReview.reviewing', { pct: reviewPct })}</Text>
+            : null;
+        }
+        const tot = {
+          b: review.counts.white.blunder + review.counts.black.blunder,
+          m: review.counts.white.mistake + review.counts.black.mistake,
+          i: review.counts.white.inaccuracy + review.counts.black.inaccuracy,
+        };
+        if (!tot.b && !tot.m && !tot.i && review.keyMoments.length === 0) return null;
+        return (
+          <View className="px-4 mt-2.5">
+            <View className="rounded-2xl border border-line dark:border-line-d bg-card dark:bg-card-d px-4 py-2.5">
+              {(tot.b || tot.m || tot.i) ? (
+                <View className="flex-row items-center justify-center gap-3 flex-wrap">
+                  {tot.b > 0 && <Text className="text-[12.5px] font-medium" style={{ color: '#C2533F' }}>● {t('gameReview.blunderN', { n: tot.b })}</Text>}
+                  {tot.m > 0 && <Text className="text-[12.5px] font-medium text-amber">● {t('gameReview.mistakeN', { n: tot.m })}</Text>}
+                  {tot.i > 0 && <Text className="text-[12.5px] text-sub dark:text-sub-d">● {t('gameReview.inaccuracyN', { n: tot.i })}</Text>}
                 </View>
-                <Text className="text-[10px] font-bold uppercase text-sub dark:text-sub-d" style={{ letterSpacing: 0.5 }}>{t('gameReview.accuracy')}</Text>
-                <View className="items-center flex-1">
-                  <Text className="text-[20px] font-extrabold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{review.blackAccuracy}%</Text>
-                  <Text className="text-[11px] text-sub dark:text-sub-d mt-0.5">{t('save.black')}</Text>
-                </View>
-              </View>
-              {(() => {
-                const tot = {
-                  b: review.counts.white.blunder + review.counts.black.blunder,
-                  m: review.counts.white.mistake + review.counts.black.mistake,
-                  i: review.counts.white.inaccuracy + review.counts.black.inaccuracy,
-                };
-                return (tot.b || tot.m || tot.i) ? (
-                  <View className="flex-row items-center justify-center gap-3 mt-2 flex-wrap">
-                    {tot.b > 0 && <Text className="text-[12px] font-medium" style={{ color: '#C2533F' }}>● {t('gameReview.blunderN', { n: tot.b })}</Text>}
-                    {tot.m > 0 && <Text className="text-[12px] font-medium text-amber">● {t('gameReview.mistakeN', { n: tot.m })}</Text>}
-                    {tot.i > 0 && <Text className="text-[12px] text-sub dark:text-sub-d">● {t('gameReview.inaccuracyN', { n: tot.i })}</Text>}
-                  </View>
-                ) : null;
-              })()}
+              ) : null}
               {review.keyMoments.length > 0 && (
-                <View className="mt-2.5">
+                <View className="mt-2">
                   <Text className="text-[11px] font-semibold uppercase text-sub dark:text-sub-d mb-1.5" style={{ letterSpacing: 0.4 }}>{t('gameReview.keyMoments')}</Text>
                   <View className="flex-row flex-wrap gap-1.5">
                     {review.keyMoments.map((k) => {
@@ -402,11 +396,9 @@ export default function Review() {
                 </View>
               )}
             </View>
-          ) : (
-            <Text className="text-center text-[12px] text-sub dark:text-sub-d">{t('gameReview.reviewing', { pct: reviewPct })}</Text>
-          )}
-        </View>
-      )}
+          </View>
+        );
+      })()}
 
       {/* move strip + nav */}
       <View className="px-4 pt-2.5">
