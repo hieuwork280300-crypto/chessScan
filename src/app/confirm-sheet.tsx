@@ -99,7 +99,6 @@ export default function ConfirmSheet() {
   // FEN to play from in the picker (the position right before the editing cell's move).
   // null for 'pending' cells (those after the first illegal move) — board hidden in that case.
   const pickerFen = useMemo(() => (editing ? fenBeforeCell(plies, editing.idx) : null), [editing, plies]);
-  const pickerTurn: 'w' | 'b' | null = pickerFen ? (pickerFen.split(' ')[1] as 'w' | 'b') : null;
 
   // Reset the picker whenever the modal opens a new cell or closes.
   useEffect(() => { setPicker({ phase: 'idle' }); }, [editing?.moveNumber, editing?.side]);
@@ -151,7 +150,14 @@ export default function ConfirmSheet() {
   function commitPickedMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n') {
     if (!editing || !pickerFen) return;
     const san = sanForMove(pickerFen, from, to, promotion);
-    if (!san) return; // illegal → keep the modal open; user can retry
+    if (!san) {
+      if (__DEV__) {
+        // Defensive: the dest was validated via legalDestsFrom; reaching here means picker
+        // state and pickerFen desynced (likely stale `plies` between taps). Surface in dev.
+        console.warn('[picker] commitPickedMove: illegal SAN', { from, to, promotion, fen: pickerFen });
+      }
+      return;
+    }
     const key = editing.side === 'w' ? 'white' : 'black';
     const num = editing.moveNumber;
     setMoves((prev) => prev.map((m) => (m.moveNumber === num ? { ...m, [key]: san } : m)));
