@@ -254,6 +254,13 @@ export default function Review() {
   const bestCp = lines[0]?.evalCp ?? 0;
   const posTurn = posFen.split(' ')[1] === 'b' ? 'b' : 'w';
   const winPct = Math.round(posTurn === 'w' ? whiteShare(bestCp) : 100 - whiteShare(bestCp));
+  // Plain-language read of the position from the side-to-move's (the user's) point of view — so a
+  // glance tells you the opponent just blundered (you're now winning) even from a single photo.
+  const verdict = winPct >= 80 ? { key: 'verdict.winning', color: C.sage }
+    : winPct >= 60 ? { key: 'verdict.better', color: C.sage }
+    : winPct >= 40 ? { key: 'verdict.equal', color: sub(dark) }
+    : winPct >= 20 ? { key: 'verdict.worse', color: C.amber }
+    : { key: 'verdict.losing', color: '#C2533F' };
 
   function selectLine(i: number) {
     if (i !== sel) { setSel(i); setPly(0); }
@@ -347,9 +354,11 @@ export default function Review() {
         </View>
       )}
       {!isSheet && bestMove && !analyzing && (
-        <Text className="text-center text-[12px] text-sub dark:text-sub-d mt-1">
-          {t('gameReview.winChance')}: {winPct}% ({posTurn === 'w' ? t('save.white') : t('save.black')})
-        </Text>
+        <View className="flex-row items-center justify-center gap-2 mt-1.5">
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: verdict.color }} />
+          <Text className="text-[13.5px] font-bold" style={{ color: verdict.color }}>{t(verdict.key)}</Text>
+          <Text className="text-[12.5px] text-sub dark:text-sub-d" style={{ fontVariant: ['tabular-nums'] }}>· {t('gameReview.winChance')} {winPct}%</Text>
+        </View>
       )}
 
       {/* sheet review: blunder/mistake counts + tappable key moments (the eval bar already shows
