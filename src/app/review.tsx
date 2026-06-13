@@ -43,7 +43,7 @@ function PVRow({ line, selected, badge, onSelect }: {
   return (
     <Pressable
       onPress={onSelect}
-      className={'flex-1 justify-center px-3 py-3 border-l-[3px] ' +
+      className={'justify-center px-3 py-3 border-l-[3px] ' +
         (selected ? 'bg-sage/10 border-sage' : 'bg-card dark:bg-card-d border-transparent')}>
       <View className="flex-row items-center gap-2.5">
         <Text className={'w-[44px] text-[14px] font-bold ' + (evalPos ? 'text-sage' : 'text-sub dark:text-sub-d')} style={{ fontVariant: ['tabular-nums'] }}>
@@ -105,7 +105,10 @@ export default function Review() {
   const startPos = useMemo(() => (isSheet ? fenToPos(STD_FEN) : fenToPos(posFen)), [isSheet, posFen]);
 
   function initialLines(): MultiPVLine[] {
-    if (!isSheet) return buildLines('position');
+    // Position: start with a single EMPTY line (no moves) so the scanned board shows as-is until
+    // the engine replies. The old mock lines belonged to a different position — applying their
+    // moves to a real scan produced illegal boards (phantom queens/rooks).
+    if (!isSheet) return [{ evalCp: 0, badge: 'best', plies: [] }];
     const base = buildLines('sheet');
     return [{ evalCp: 0, badge: 'yourgame', plies: sheetPlies }, ...base.slice(1)];
   }
@@ -292,21 +295,23 @@ export default function Review() {
         </View>
       </View>
 
-      {/* multi-PV — fills the space between the nav and the action buttons */}
+      {/* multi-PV — natural-height rows (a single line no longer balloons), scrolls if they overflow */}
       <View className="flex-1 px-4 pt-3 pb-3">
         {analyzing && (
           <View className="flex-row items-center gap-2 pb-2 px-1">
             <ActivityIndicator size="small" color={C.sage} />
-            <Text className="text-[12px] text-sub dark:text-sub-d">Analyzing…</Text>
+            <Text className="text-[12px] text-sub dark:text-sub-d">{t('gameReview.analyzing')}</Text>
           </View>
         )}
-        <View className="flex-1 rounded-[12px] overflow-hidden border border-line dark:border-line-d">
-          {lines.map((l, i) => (
-            <View key={i} className={'flex-1 ' + (i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : '')}>
-              <PVRow line={l} selected={sel === i} badge={i === 0 ? (l.badge || 'best') : null} onSelect={() => selectLine(i)} />
-            </View>
-          ))}
-        </View>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <View className="rounded-[12px] overflow-hidden border border-line dark:border-line-d">
+            {lines.map((l, i) => (
+              <View key={i} className={i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : ''}>
+                <PVRow line={l} selected={sel === i} badge={i === 0 ? (l.badge || 'best') : null} onSelect={() => selectLine(i)} />
+              </View>
+            ))}
+          </View>
+        </ScrollView>
       </View>
 
       {/* bottom actions */}

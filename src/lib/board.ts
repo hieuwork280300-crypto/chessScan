@@ -97,13 +97,16 @@ export function inferCastling(pos: Position): string {
 // Position → full FEN (placement + turn + inferred castling). Halfmove/fullmove default to a
 // fresh count — fine for engine analysis of a scanned snapshot (we don't know the real history).
 export function posToFen(pos: Position, turn: 'w' | 'b' = 'w'): string {
+  const safe = pos ?? {};
   const ranks: string[] = [];
   for (let r = 8; r >= 1; r--) {
     let row = '';
     let empty = 0;
     for (let f = 0; f < 8; f++) {
-      const piece = pos[FILES[f] + r];
-      if (!piece) {
+      const piece = safe[FILES[f] + r];
+      // Only accept a well-formed 2-char code ('wK'); anything else is treated as empty so a
+      // corrupt Position can never crash FEN generation (it would just read as fewer pieces).
+      if (!piece || typeof piece !== 'string' || piece.length < 2) {
         empty++;
       } else {
         if (empty) { row += empty; empty = 0; }
@@ -114,7 +117,7 @@ export function posToFen(pos: Position, turn: 'w' | 'b' = 'w'): string {
     if (empty) row += empty;
     ranks.push(row);
   }
-  return `${ranks.join('/')} ${turn} ${inferCastling(pos)} - 0 1`;
+  return `${ranks.join('/')} ${turn} ${inferCastling(safe)} - 0 1`;
 }
 
 // Compact eval: +0.4 / −1.2 / 0.0

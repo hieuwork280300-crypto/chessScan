@@ -2,7 +2,7 @@
 // Tap-based editing: pick a palette piece (or eraser) to "paint" squares, or tap a piece
 // then a destination to move it. (Drag is a later enhancement.)
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -46,15 +46,40 @@ function rotate180(p: Position): Position {
   return out;
 }
 
+// A board photographed from Black's side reads upside-down: White's king lands on Black's side and
+// vice-versa. That's a *legal* FEN, so the engine "analyzes" it literally and returns nonsense
+// (pawns one step from promoting → g8=Q/g1=Q). Detect that strong signal and auto-rotate on load.
+function looksFlipped(p: Position): boolean {
+  let wkRank = 0, bkRank = 0;
+  for (const [sq, pc] of Object.entries(p)) {
+    if (pc === 'wK') wkRank = parseInt(sq[1], 10);
+    if (pc === 'bK') bkRank = parseInt(sq[1], 10);
+  }
+  return wkRank >= 7 && bkRank > 0 && bkRank <= 2;
+}
+
 export default function ConfirmPosition() {
   const { dark, t } = useApp();
   const insets = useSafeAreaInsets();
-  const [pos, setPos] = useState<Position>(() => fenToPos(initialFen()));
+  // Resolve the scanned board once, auto-rotating it (and its suspect squares) if it came in
+  // upside-down — so the user lands on a right-side-up board instead of analyzing nonsense.
+  const init = useMemo(() => {
+    const raw = fenToPos(initialFen());
+    const flipped = looksFlipped(raw);
+    const sus = getScan()?.uncertainSquares ?? [];
+    return {
+      pos: flipped ? rotate180(raw) : raw,
+      suspect: flipped ? sus.map(rotateSquare) : sus,
+      flipped,
+    };
+  }, []);
+  const [pos, setPos] = useState<Position>(init.pos);
   const [turn, setTurn] = useState<'w' | 'b'>(() => (initialFen().split(' ')[1] === 'b' ? 'b' : 'w'));
   const [sel, setSel] = useState<Square | null>(null);
   const [brush, setBrush] = useState<Brush | null>(null);
   // Squares the recognition ensemble flagged — shown amber until the user touches them.
-  const [suspect, setSuspect] = useState<Square[]>(() => getScan()?.uncertainSquares ?? []);
+  const [suspect, setSuspect] = useState<Square[]>(init.suspect);
+  const [autoFlipped] = useState(init.flipped);
   const isDemo = getScan()?.mock === true;
   // Model's read of which side faced the camera — when it isn't confidently white-bottom, nudge the
   // user toward Flip (a board read from Black's side comes out rotated and analyzes to nonsense).
@@ -171,9 +196,11 @@ export default function ConfirmPosition() {
               <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.clear')}</Text>
             </Pressable>
           </View>
-          {maybeFlipped && (
+          {autoFlipped ? (
+            <Text className="text-[12px] text-amber mt-1.5 text-center px-4">{t('cpos.autoFlipped')}</Text>
+          ) : maybeFlipped ? (
             <Text className="text-[12px] text-amber mt-1.5 text-center px-4">{t('cpos.flipHint')}</Text>
-          )}
+          ) : null}
         </View>
 
         {suspect.length > 0 && (
