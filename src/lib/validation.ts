@@ -13,13 +13,31 @@ import type { SheetMove } from '@/lib/recognition';
 // first (the move exactly as written), and let chess.js pick the one that's actually legal.
 const PIECE_ALIASES: Record<string, string> = { S: 'N', L: 'B', T: 'R', D: 'Q' };
 
+// Normalize a raw SAN read for matching: strip annotations and map Cyrillic look-alike piece
+// letters to Latin. Russian sheets write К(онь)=knight, С(лон)=bishop, Л(адья)=rook, Ф(ерзь)=queen;
+// the capture × and castling О are also often Cyrillic. Files/ranks are left untouched.
+function normSan(raw: string): string {
+  return raw.trim().replace(/[+#!?]+$/, '')
+    .replace(/^[Кк]/, 'K').replace(/^[Сс]/, 'B').replace(/^[Лл]/, 'R').replace(/^[Фф]/, 'Q')
+    .replace(/[Хх]/g, 'x').replace(/[Оо]/g, 'O');
+}
+
+const cleanSan = (s: string): string => s.trim().replace(/[+#!?]+$/, '');
+
 function moveVariants(raw: string): string[] {
-  const base = raw.trim().replace(/[+#!?]+$/, '');
+  const base = normSan(raw);
   if (!base) return [];
   const heads = new Set<string>([base]);
   const c0 = base[0];
   const rest = base.slice(1);
-  if (c0 === 'K') heads.add('N' + rest); // Russian Конь reads like English King
+  // Case-insensitive piece head: a typed/OCR'd lower-case piece letter is the piece, not a file
+  // (none of k/n/r/q is a file a–h). 'b' is BOTH the bishop and the b-file, so try both. A leading
+  // K/k may be a Russian knight, so try King AND Knight.
+  if (c0 === 'K' || c0 === 'k') { heads.add('K' + rest); heads.add('N' + rest); }
+  else if (c0 === 'n') heads.add('N' + rest);
+  else if (c0 === 'r') heads.add('R' + rest);
+  else if (c0 === 'q') heads.add('Q' + rest);
+  else if (c0 === 'b' || c0 === 'B') { heads.add('B' + rest); heads.add('b' + rest); }
   const alias = PIECE_ALIASES[c0.toUpperCase()];
   if (alias) heads.add(alias + rest);
   const out = new Set<string>();
@@ -33,8 +51,6 @@ function moveVariants(raw: string): string[] {
   }
   return [...out];
 }
-
-const cleanSan = (s: string): string => s.trim().replace(/[+#!?]+$/, '');
 
 function levenshtein(a: string, b: string): number {
   const m = a.length, n = b.length;
@@ -57,7 +73,7 @@ function levenshtein(a: string, b: string): number {
 // confidently the right one — close enough AND clearly beating the runner-up — so we never silently
 // invent a different move. Ambiguous/far → return null and let the move stay flagged for the user.
 function nearestLegalMove(chess: Chess, raw: string): string | null {
-  const target = cleanSan(raw);
+  const target = normSan(raw);
   if (target.length < 2) return null;
   const legal = chess.moves();
   if (!legal.length) return null;
@@ -71,6 +87,20 @@ function nearestLegalMove(chess: Chess, raw: string): string | null {
   if (best.d > maxDist) return null;                 // nothing close → don't guess
   if (second && second.d - best.d < 1) return null;  // a tie → too ambiguous to auto-fix
   return best.mv;
+}
+
+// Legal moves ranked by closeness to what was read/typed — a far better "did you mean" than the
+// first three legal moves (e.g. "Kf3"/"Кf3" → "Nf3", not "a3"). Falls back to the first few if the
+// input is too short to rank.
+function suggestMoves(chess: Chess, raw: string): string[] {
+  const target = normSan(raw);
+  const legal = chess.moves();
+  if (target.length < 2) return legal.slice(0, 3);
+  return legal
+    .map((mv) => ({ mv, d: levenshtein(cleanSan(mv), target) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 3)
+    .map((x) => x.mv);
 }
 
 // Apply the first reading chess.js accepts (mutates the board on success). `corrected` = we had to
@@ -211,7 +241,7 @@ export function validateSheet(moves: SheetMove[], uncertain: number[] = [], resu
         cells.push({ moveNumber: m.moveNumber, side, san: mv.san, flag: (res.corrected || flaggedUncertain) ? 'uncertain' : 'ok' });
       } else {
         firstError = plies.length;
-        cells.push({ moveNumber: m.moveNumber, side, san: san ?? '?', flag: 'invalid', suggest: chess.moves().slice(0, 3) });
+        cells.push({ moveNumber: m.moveNumber, side, san: san ?? '?', flag: 'invalid', suggest: suggestMoves(chess, san) });
       }
     }
   }
