@@ -55,6 +55,7 @@ export default function ConfirmSheet() {
   // Original capture (kept in the scan store) — shown next to the read moves so the user can
   // eyeball the source. Absent for manual/demo entry, where we fall back to the board-only layout.
   const imageUri = useMemo(() => getScan()?.imageUri ?? null, []);
+  const isDemo = useMemo(() => getScan()?.mock === true, []);
 
   // Editable source of truth → everything below re-derives from it on each edit.
   const [moves, setMoves] = useState<SheetMove[]>(init.moves);
@@ -168,6 +169,13 @@ export default function ConfirmSheet() {
         <Text className="text-[16px] font-semibold text-ink dark:text-ink-d">{t('csheet.title')}</Text>
         <SettingsButton />
       </View>
+
+      {isDemo && (
+        <View className="flex-row items-center gap-1.5 mx-6 mt-1 px-3 py-2 rounded-lg" style={{ backgroundColor: dark ? '#39331f' : '#FAF3E0' }}>
+          <Icon name="alertCircle" size={14} color={C.amber} />
+          <Text className="flex-1 text-[12px] text-ink dark:text-ink-d">{t('scan.demoData')}</Text>
+        </View>
+      )}
 
       {/* source preview: the live board, plus the original capture when we have it */}
       <View className="px-6 pt-1 pb-3">
