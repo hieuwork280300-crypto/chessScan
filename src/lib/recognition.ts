@@ -13,13 +13,14 @@ const MODEL_POSITION = 'gemini-2.5-flash';
 const MODEL_SHEET = 'gemini-2.5-flash';
 const endpoint = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
-// Read twice, then choose the most structurally plausible complete position. Per-square voting
-// with only two reads is unsafe: every disagreement is a tie and previously favored the first
-// read, which could turn a useful second read into an empty board.
-const ENSEMBLE_TEMPS = [0, 0.25, 0.5];
+// Two reads (run in parallel, so wall-time ≈ one call): enough to cross-check and surface the
+// squares they disagree on, while staying fast and easy on the free-tier quota. The consensus
+// vote breaks ties toward the higher-scored read; disagreements become amber "suspect" squares on
+// Confirm rather than a hard failure.
+const ENSEMBLE_TEMPS = [0, 0.3];
 
 // Abort a Gemini call that hangs (slow network / stuck request) instead of making the user wait.
-const REQUEST_TIMEOUT_MS = 30000;
+const REQUEST_TIMEOUT_MS = 22000;
 // Auto-retry transient failures (429 rate limits, 5xx, dropped connections) so the user doesn't
 // have to tap "Analyze" several times to get through.
 const MAX_RETRIES = 2;
@@ -27,7 +28,7 @@ const MAX_RETRIES = 2;
 // Thinking budgets. Measured: on hard physical-board photos a bigger budget did NOT reliably
 // improve the read (Gemini Flash is the ceiling) but cost ~1-2s each, so position keeps a small
 // budget for silhouette/geometry reasoning. Score sheets benefit more (move-legality disambiguation).
-const POSITION_THINKING_BUDGET = 512;
+const POSITION_THINKING_BUDGET = 128;
 const SHEET_THINKING_BUDGET = 1024;
 
 // Progress stages surfaced to the loading UI so a multi-second analyze feels responsive.
@@ -408,9 +409,10 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
   }
 
   const chosenQuality = scoreBoard(chosenBoard);
-  if (chosenQuality.whiteKings !== 1 || chosenQuality.blackKings !== 1) {
-    throw new Error('Gemini: could not identify both kings');
-  }
+  // A wrong king count no longer aborts the scan — we still show the best-effort board so the user
+  // can fix it on Confirm (the sanity banner blocks Analyze until the kings are right). Throwing
+  // here was turning every hard real-board photo into a dead-end "Could not read the image".
+  const kingsOk = chosenQuality.whiteKings === 1 && chosenQuality.blackKings === 1;
 
   const turn: 'w' | 'b' = best.read.sideToMove === 'b' ? 'b' : 'w';
   const reportedConfidence =
@@ -427,18 +429,14 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
   if (candidates.length >= 2) {
     uncertain = differingSquares(candidates.map(({ board }) => board));
     const agreement = boardAgreement(candidates[0].board, candidates[1].board);
-    if (
-      uncertain.length > 16 ||
-      agreement.occupied < 0.55 ||
-      agreement.exact < 0.4
-    ) {
-      throw new Error('Gemini: position reads disagree too much');
-    }
     const measuredConfidence = (agreement.occupied + agreement.exact) / 2;
     confidence = +Math.min(reportedConfidence, measuredConfidence).toFixed(2);
   } else {
     confidence = +Math.min(reportedConfidence, 0.5).toFixed(2);
   }
+  // Reads that disagree a lot or lost a king still go through — just flagged hard (low confidence)
+  // so the Confirm screen's suspect highlight + sanity banner steer the user to verify/fix.
+  if (!kingsOk) confidence = Math.min(confidence, 0.2);
 
   return {
     fen: gridToFen(chosenBoard, turn),
