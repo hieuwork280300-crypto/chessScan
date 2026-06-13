@@ -31,6 +31,11 @@ import type { Ply, Square } from '@/types/chess';
 
 const ROW_H = 50; // approx height of one move row (dp) — used to fit a page to the screen
 
+type PickerState =
+  | { phase: 'idle' }
+  | { phase: 'piece-selected'; from: Square; dests: Square[] }
+  | { phase: 'promoting'; from: Square; to: Square };
+
 interface ICell extends MoveCell { idx: number }
 interface Row { n: number; w?: ICell; b?: ICell }
 
@@ -90,10 +95,6 @@ export default function ConfirmSheet() {
   // Picker state for the in-modal tap-to-pick board. 'idle' = waiting for the first tap (source).
   // 'piece-selected' = first tap landed on an own-color piece; `dests` lights up legal targets.
   // 'promoting' = the second tap committed a pawn move to rank 1/8; the overlay asks which piece.
-  type PickerState =
-    | { phase: 'idle' }
-    | { phase: 'piece-selected'; from: Square; dests: Square[] }
-    | { phase: 'promoting'; from: Square; to: Square };
   const [picker, setPicker] = useState<PickerState>({ phase: 'idle' });
 
   // FEN to play from in the picker (the position right before the editing cell's move).
@@ -362,7 +363,7 @@ export default function ConfirmSheet() {
                       size={Math.min(256, width - 96, height * 0.38)}
                       dark={dark}
                       onSquarePress={onPickerSquare}
-                      selected={picker.phase === 'piece-selected' ? picker.from : picker.phase === 'promoting' ? picker.from : null}
+                      selected={picker.phase !== 'idle' ? picker.from : null}
                       highlight={picker.phase === 'piece-selected' ? picker.dests : picker.phase === 'promoting' ? [picker.to] : null}
                     />
                     {picker.phase === 'promoting' && (

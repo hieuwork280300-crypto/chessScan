@@ -222,7 +222,14 @@ export function fenBeforeCell(plies: Ply[], idx: number): string | null {
   if (idx < 0 || idx > plies.length) return null;
   const chess = new Chess();
   for (let i = 0; i < idx; i++) {
-    try { chess.move(plies[i].san); } catch { return null; }
+    try {
+      chess.move(plies[i].san);
+    } catch {
+      if (__DEV__) {
+        console.warn('[fenBeforeCell] illegal ply during replay', { idx, i, san: plies[i].san });
+      }
+      return null;
+    }
   }
   return chess.fen();
 }
@@ -251,7 +258,7 @@ export function sanForMove(
   try {
     const chess = new Chess(fen);
     const mv = chess.move({ from, to, promotion });
-    return mv?.san ?? null;
+    return mv.san;
   } catch {
     return null;
   }

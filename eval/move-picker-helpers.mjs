@@ -53,7 +53,13 @@ const sample = [
 // fenBeforeCell
 eq('fenBeforeCell idx=0 returns standard start FEN', fenBeforeCell(sample, 0), STD_FEN);
 eq('fenBeforeCell idx=1 has black to move', fenBeforeCell(sample, 1).split(' ')[1], 'b');
-eq('fenBeforeCell idx=3 (at end) is loadable', typeof fenBeforeCell(sample, 3), 'string');
+// "Loadable" means: chess.js can re-load the returned FEN without throwing.
+(() => {
+  const fen = fenBeforeCell(sample, 3);
+  let ok = false;
+  try { new Chess(fen); ok = true; } catch {}
+  eq('fenBeforeCell idx=3 (at end) returns a chess.js-loadable FEN', ok, true);
+})();
 eq('fenBeforeCell out-of-range returns null', fenBeforeCell(sample, 4), null);
 eq('fenBeforeCell negative returns null', fenBeforeCell(sample, -1), null);
 
@@ -69,6 +75,10 @@ eq('legalDestsFrom invalid fen → []', legalDestsFrom('not-a-fen', 'e2'), []);
 // sanForMove
 eq('sanForMove e2→e4 from start = "e4"', sanForMove(STD_FEN, 'e2', 'e4'), 'e4');
 eq('sanForMove e2→e5 (illegal) = null', sanForMove(STD_FEN, 'e2', 'e5'), null);
+
+// En passant: white pawn on e5, black just played d7-d5 → e5xd6 e.p. is legal.
+const epFen = 'rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 1';
+eq('sanForMove en passant e5→d6 = "exd6"', sanForMove(epFen, 'e5', 'd6'), 'exd6');
 
 // Promotion: white pawn on e7, black king on a8 (e8 must be empty for the
 // pawn to promote there). The original spec FEN had the black king on e8
