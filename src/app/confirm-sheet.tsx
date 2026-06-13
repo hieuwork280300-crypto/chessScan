@@ -349,14 +349,35 @@ export default function ConfirmSheet() {
             {pickerFen && (
               <View className="mt-3 items-center">
                 <Text className="text-[12px] text-sub dark:text-sub-d mb-2">{t('csheet.orTapAPiece')}</Text>
-                <Board
-                  position={fenToPos(pickerFen)}
-                  size={Math.min(256, width - 96)}
-                  dark={dark}
-                  onSquarePress={onPickerSquare}
-                  selected={picker.phase === 'piece-selected' ? picker.from : picker.phase === 'promoting' ? picker.from : null}
-                  highlight={picker.phase === 'piece-selected' ? picker.dests : picker.phase === 'promoting' ? [picker.to] : null}
-                />
+                <View style={{ position: 'relative' }}>
+                  <Board
+                    position={fenToPos(pickerFen)}
+                    size={Math.min(256, width - 96)}
+                    dark={dark}
+                    onSquarePress={onPickerSquare}
+                    selected={picker.phase === 'piece-selected' ? picker.from : picker.phase === 'promoting' ? picker.from : null}
+                    highlight={picker.phase === 'piece-selected' ? picker.dests : picker.phase === 'promoting' ? [picker.to] : null}
+                  />
+                  {picker.phase === 'promoting' && (
+                    <Pressable
+                      onPress={() => setPicker({ phase: 'piece-selected', from: picker.from, dests: legalDestsFrom(pickerFen, picker.from) })}
+                      style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' }}>
+                      <Pressable onPress={() => { /* swallow taps on the picker card */ }} className="bg-card dark:bg-card-d rounded-xl p-3 border border-line dark:border-line-d">
+                        <Text className="text-center text-[12px] text-sub dark:text-sub-d mb-2">{t('csheet.promoteTo')}</Text>
+                        <View className="flex-row gap-2">
+                          {(['q', 'r', 'b', 'n'] as const).map((p) => (
+                            <Pressable
+                              key={p}
+                              onPress={() => commitPickedMove(picker.from, picker.to, p)}
+                              className="w-12 h-12 rounded-lg bg-sage/15 border border-sage items-center justify-center">
+                              <Text className="text-sage text-[20px] font-semibold">{p.toUpperCase()}</Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                      </Pressable>
+                    </Pressable>
+                  )}
+                </View>
                 <Text className="text-[12px] text-sub dark:text-sub-d mt-2">{t('csheet.tapPiece')}</Text>
               </View>
             )}
