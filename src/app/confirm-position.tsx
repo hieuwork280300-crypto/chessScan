@@ -17,7 +17,7 @@ import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { SvgXml } from 'react-native-svg';
 import { fenToPos, posToFen } from '@/lib/board';
-import { SCAN_FEN } from '@/constants/chess';
+import { FILES, SCAN_FEN } from '@/constants/chess';
 import { PIECE_SVG } from '@/constants/pieces';
 import { C } from '@/constants/colors';
 import { getScan, patchScan } from '@/lib/scanStore';
@@ -36,6 +36,16 @@ function Glyph({ piece, size }: { piece: PieceCode; size: number }) {
   return <SvgXml xml={PIECE_SVG[piece]} width={size} height={size} />;
 }
 
+// 180° board rotation — fixes a scan read from the opponent's side (every piece lands on the
+// diagonally-opposite square; colors are unchanged). a1↔h8, e1↔d8, …
+const rotateSquare = (sq: Square): Square =>
+  (FILES[7 - FILES.indexOf(sq[0] as (typeof FILES)[number])] + (9 - parseInt(sq[1], 10))) as Square;
+function rotate180(p: Position): Position {
+  const out: Position = {};
+  for (const [sq, piece] of Object.entries(p)) out[rotateSquare(sq as Square)] = piece;
+  return out;
+}
+
 export default function ConfirmPosition() {
   const { dark, t } = useApp();
   const insets = useSafeAreaInsets();
@@ -45,6 +55,7 @@ export default function ConfirmPosition() {
   const [brush, setBrush] = useState<Brush | null>(null);
   // Squares the recognition ensemble flagged — shown amber until the user touches them.
   const [suspect, setSuspect] = useState<Square[]>(() => getScan()?.uncertainSquares ?? []);
+  const isDemo = getScan()?.mock === true;
 
   const clearSuspect = (...sqs: Square[]) =>
     setSuspect((s) => (s.length ? s.filter((q) => !sqs.includes(q)) : s));
@@ -76,6 +87,14 @@ export default function ConfirmPosition() {
     }
   }
 
+  // Whole board read from the wrong side → rotate the placement 180° (and the suspect squares with
+  // it) instead of dragging every piece by hand. Side to move is set separately below.
+  function flip() {
+    setPos((p) => rotate180(p));
+    setSuspect((s) => s.map(rotateSquare));
+    setSel(null);
+  }
+
   const issues = positionIssues(pos, turn);
 
   // Render an issue code (+ params) in the active language; translate the side param too.
@@ -105,6 +124,12 @@ export default function ConfirmPosition() {
       </View>
 
       <ScrollView className="flex-1 px-6 pt-1" showsVerticalScrollIndicator={false}>
+        {isDemo && (
+          <View className="flex-row items-center gap-1.5 mb-3 px-3 py-2 rounded-lg" style={{ backgroundColor: dark ? '#39331f' : '#FAF3E0' }}>
+            <Icon name="alertCircle" size={14} color={C.amber} />
+            <Text className="flex-1 text-[12px] text-ink dark:text-ink-d">{t('scan.demoData')}</Text>
+          </View>
+        )}
         <View className="flex-row items-center gap-3 mb-4">
           <View className="rounded-[8px] overflow-hidden border border-line dark:border-line-d">
             <Board position={pos} size={56} />
@@ -117,6 +142,13 @@ export default function ConfirmPosition() {
 
         <View className="items-center">
           <Board position={pos} size={300} selected={sel} highlight={suspect} dark={dark} onSquarePress={onSquare} />
+        </View>
+
+        <View className="items-center mt-3">
+          <Pressable onPress={flip} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
+            <Icon name="rotate" size={14} color={C.sub} />
+            <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.flip')}</Text>
+          </Pressable>
         </View>
 
         {suspect.length > 0 && (
