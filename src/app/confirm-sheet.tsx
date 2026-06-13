@@ -4,7 +4,7 @@
 // 'pending' (after the first illegal) = greyed. Paged (not one long scroll), per the design.
 
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -46,7 +46,7 @@ function pliesToMoves(plies: Ply[]): SheetMove[] {
 export default function ConfirmSheet() {
   const { dark, t } = useApp();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
 
   const init = useMemo(() => {
     const s = getScan();
@@ -334,78 +334,80 @@ export default function ConfirmSheet() {
       {/* edit move */}
       <Modal visible={!!editing} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
         <Pressable className="flex-1 items-center justify-center px-8" style={{ backgroundColor: 'rgba(0,0,0,0.35)' }} onPress={() => setEditing(null)}>
-          <Pressable onPress={() => {}} className="w-full rounded-2xl bg-card dark:bg-card-d border border-line dark:border-line-d p-4">
-            <Text className="text-[14px] font-semibold text-ink dark:text-ink-d mb-2">
-              {t('csheet.editMove', { n: editing?.moveNumber ?? 0, side: editing?.side === 'w' ? t('save.white') : t('save.black') })}
-            </Text>
-            {editing && editing.flag === 'pending' && (
-              <View className="flex-row items-start gap-1.5 mb-3 px-2 py-2 rounded-lg" style={{ backgroundColor: dark ? '#39331f' : '#FAF3E0' }}>
-                <View className="w-2 h-2 rounded-full bg-amber mt-1.5" />
-                <Text className="flex-1 text-[12.5px] text-ink dark:text-ink-d">{t('csheet.pendingHint')}</Text>
-              </View>
-            )}
-            <TextInput
-              value={draft} onChangeText={setDraft} autoFocus={!pickerFen} autoCapitalize="none" autoCorrect={false}
-              placeholder={t('csheet.editHint')} placeholderTextColor={subColor(dark)}
-              onSubmitEditing={saveEdit}
-              className="h-11 px-3 rounded-lg border border-line dark:border-line-d text-[16px] text-ink dark:text-ink-d"
-              style={{ fontVariant: ['tabular-nums'] }}
-            />
-
-            {pickerFen && (
-              <View className="mt-3 items-center">
-                <Text className="text-[12px] text-sub dark:text-sub-d mb-2">{t('csheet.orTapAPiece')}</Text>
-                <View style={{ position: 'relative' }}>
-                  <Board
-                    position={fenToPos(pickerFen)}
-                    size={Math.min(256, width - 96)}
-                    dark={dark}
-                    onSquarePress={onPickerSquare}
-                    selected={picker.phase === 'piece-selected' ? picker.from : picker.phase === 'promoting' ? picker.from : null}
-                    highlight={picker.phase === 'piece-selected' ? picker.dests : picker.phase === 'promoting' ? [picker.to] : null}
-                  />
-                  {picker.phase === 'promoting' && (
-                    <Pressable
-                      onPress={() => setPicker({ phase: 'piece-selected', from: picker.from, dests: legalDestsFrom(pickerFen, picker.from) })}
-                      style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' }}>
-                      <Pressable onPress={() => { /* swallow taps on the picker card */ }} className="bg-card dark:bg-card-d rounded-xl p-3 border border-line dark:border-line-d">
-                        <Text className="text-center text-[12px] text-sub dark:text-sub-d mb-2">{t('csheet.promoteTo')}</Text>
-                        <View className="flex-row gap-2">
-                          {(['q', 'r', 'b', 'n'] as const).map((p) => (
-                            <Pressable
-                              key={p}
-                              onPress={() => commitPickedMove(picker.from, picker.to, p)}
-                              className="w-12 h-12 rounded-lg bg-sage/15 border border-sage items-center justify-center">
-                              <Text className="text-sage text-[20px] font-semibold">{p.toUpperCase()}</Text>
-                            </Pressable>
-                          ))}
-                        </View>
-                      </Pressable>
-                    </Pressable>
-                  )}
+          <Pressable onPress={() => {}} className="w-full max-h-[88%] rounded-2xl bg-card dark:bg-card-d border border-line dark:border-line-d p-4">
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <Text className="text-[14px] font-semibold text-ink dark:text-ink-d mb-2">
+                {t('csheet.editMove', { n: editing?.moveNumber ?? 0, side: editing?.side === 'w' ? t('save.white') : t('save.black') })}
+              </Text>
+              {editing && editing.flag === 'pending' && (
+                <View className="flex-row items-start gap-1.5 mb-3 px-2 py-2 rounded-lg" style={{ backgroundColor: dark ? '#39331f' : '#FAF3E0' }}>
+                  <View className="w-2 h-2 rounded-full bg-amber mt-1.5" />
+                  <Text className="flex-1 text-[12.5px] text-ink dark:text-ink-d">{t('csheet.pendingHint')}</Text>
                 </View>
-                <Text className="text-[12px] text-sub dark:text-sub-d mt-2">{t('csheet.tapPiece')}</Text>
-              </View>
-            )}
+              )}
+              <TextInput
+                value={draft} onChangeText={setDraft} autoFocus={!pickerFen} autoCapitalize="none" autoCorrect={false}
+                placeholder={t('csheet.editHint')} placeholderTextColor={subColor(dark)}
+                onSubmitEditing={saveEdit}
+                className="h-11 px-3 rounded-lg border border-line dark:border-line-d text-[16px] text-ink dark:text-ink-d"
+                style={{ fontVariant: ['tabular-nums'] }}
+              />
 
-            {!!editing?.suggest?.length && (
-              <View className="flex-row flex-wrap gap-2 mt-3">
-                <Text className="w-full text-[12px] text-sub dark:text-sub-d">{t('csheet.didYouMean')}</Text>
-                {editing.suggest.map((s) => (
-                  <Pressable key={s} onPress={() => setDraft(s)} className="h-9 px-3 rounded-lg bg-sage/15 border border-sage items-center justify-center">
-                    <Text className="text-sage text-[13px] font-semibold">{s}</Text>
-                  </Pressable>
-                ))}
+              {pickerFen && (
+                <View className="mt-3 items-center">
+                  <Text className="text-[12px] text-sub dark:text-sub-d mb-2">{t('csheet.orTapAPiece')}</Text>
+                  <View style={{ position: 'relative' }}>
+                    <Board
+                      position={fenToPos(pickerFen)}
+                      size={Math.min(256, width - 96, height * 0.38)}
+                      dark={dark}
+                      onSquarePress={onPickerSquare}
+                      selected={picker.phase === 'piece-selected' ? picker.from : picker.phase === 'promoting' ? picker.from : null}
+                      highlight={picker.phase === 'piece-selected' ? picker.dests : picker.phase === 'promoting' ? [picker.to] : null}
+                    />
+                    {picker.phase === 'promoting' && (
+                      <Pressable
+                        onPress={() => setPicker({ phase: 'piece-selected', from: picker.from, dests: legalDestsFrom(pickerFen, picker.from) })}
+                        style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' }}>
+                        <Pressable onPress={() => { /* swallow taps on the picker card */ }} className="bg-card dark:bg-card-d rounded-xl p-3 border border-line dark:border-line-d">
+                          <Text className="text-center text-[12px] text-sub dark:text-sub-d mb-2">{t('csheet.promoteTo')}</Text>
+                          <View className="flex-row gap-2">
+                            {(['q', 'r', 'b', 'n'] as const).map((p) => (
+                              <Pressable
+                                key={p}
+                                onPress={() => commitPickedMove(picker.from, picker.to, p)}
+                                className="w-12 h-12 rounded-lg bg-sage/15 border border-sage items-center justify-center">
+                                <Text className="text-sage text-[20px] font-semibold">{p.toUpperCase()}</Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                        </Pressable>
+                      </Pressable>
+                    )}
+                  </View>
+                  <Text className="text-[12px] text-sub dark:text-sub-d mt-2">{t('csheet.tapPiece')}</Text>
+                </View>
+              )}
+
+              {!!editing?.suggest?.length && (
+                <View className="flex-row flex-wrap gap-2 mt-3">
+                  <Text className="w-full text-[12px] text-sub dark:text-sub-d">{t('csheet.didYouMean')}</Text>
+                  {editing.suggest.map((s) => (
+                    <Pressable key={s} onPress={() => setDraft(s)} className="h-9 px-3 rounded-lg bg-sage/15 border border-sage items-center justify-center">
+                      <Text className="text-sage text-[13px] font-semibold">{s}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+              <View className="flex-row gap-2 mt-4">
+                <Pressable onPress={saveEdit} className="flex-1 h-11 rounded-lg bg-sage items-center justify-center">
+                  <Text className="text-white text-[14px] font-semibold">{t('common.save')}</Text>
+                </Pressable>
+                <Pressable onPress={() => setEditing(null)} className="flex-1 h-11 rounded-lg border border-line dark:border-line-d items-center justify-center">
+                  <Text className="text-ink dark:text-ink-d text-[14px] font-medium">{t('common.cancel')}</Text>
+                </Pressable>
               </View>
-            )}
-            <View className="flex-row gap-2 mt-4">
-              <Pressable onPress={saveEdit} className="flex-1 h-11 rounded-lg bg-sage items-center justify-center">
-                <Text className="text-white text-[14px] font-semibold">{t('common.save')}</Text>
-              </Pressable>
-              <Pressable onPress={() => setEditing(null)} className="flex-1 h-11 rounded-lg border border-line dark:border-line-d items-center justify-center">
-                <Text className="text-ink dark:text-ink-d text-[14px] font-medium">{t('common.cancel')}</Text>
-              </Pressable>
-            </View>
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
