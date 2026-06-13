@@ -103,6 +103,9 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     'csheet.recognized': 'Recognized moves', 'csheet.page': 'Page {n} of {total}',
     'csheet.editMove': 'Edit move {n} ({side})', 'csheet.editHint': 'Type the move, e.g. Nf3',
     'csheet.board': 'Board', 'csheet.original': 'Original', 'csheet.zoomHint': 'Pinch or double-tap to zoom',
+    'csheet.tapPiece': 'Tap a piece, then a destination', 'csheet.orTapAPiece': '— or tap a piece —',
+    'csheet.promoteTo': 'Promote to', 'csheet.noLegalMoves': 'No legal moves at this position.',
+    'csheet.pendingHint': 'Fix the earlier illegal move first to enable the move picker.',
     // Position sanity issues (placeholders filled at runtime)
     'side.white': 'White', 'side.black': 'Black',
     'issue.noKing': 'No {side} king',
@@ -213,6 +216,9 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     'csheet.recognized': 'Các nước đã đọc', 'csheet.page': 'Trang {n}/{total}',
     'csheet.editMove': 'Sửa nước {n} ({side})', 'csheet.editHint': 'Nhập nước, vd Nf3',
     'csheet.board': 'Bàn cờ', 'csheet.original': 'Bản gốc', 'csheet.zoomHint': 'Chụm 2 ngón hoặc chạm đúp để phóng to',
+    'csheet.tapPiece': 'Chạm vào quân, rồi chạm ô đích', 'csheet.orTapAPiece': '— hoặc chạm vào quân —',
+    'csheet.promoteTo': 'Phong cấp thành', 'csheet.noLegalMoves': 'Không còn nước hợp lệ ở thế cờ này.',
+    'csheet.pendingHint': 'Sửa nước không hợp lệ trước đó để dùng bộ chọn nước.',
     // Position sanity issues
     'side.white': 'Trắng', 'side.black': 'Đen',
     'issue.noKing': 'Thiếu vua {side}',

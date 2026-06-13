@@ -3,8 +3,8 @@
 // misread cascades and un-flags the rest). Uncertain OCR = amber, illegal = red with suggestions,
 // 'pending' (after the first illegal) = greyed. Paged (not one long scroll), per the design.
 
-import { useMemo, useState } from 'react';
-import { Modal, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Modal, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,16 +19,21 @@ import { Board } from '@/components/Board';
 import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { computeLinePositions, fenToPos } from '@/lib/board';
+import { fenBeforeCell, legalDestsFrom, sanForMove, validateSheet } from '@/lib/validation';
 import { STD_FEN } from '@/constants/chess';
 import { GAME_PLIES } from '@/lib/mockData';
 import { getScan, patchScan } from '@/lib/scanStore';
-import { validateSheet } from '@/lib/validation';
 import { C, sub as subColor } from '@/constants/colors';
 import type { SheetMove } from '@/lib/recognition';
 import type { MoveCell } from '@/lib/validation';
-import type { Ply } from '@/types/chess';
+import type { Ply, Square } from '@/types/chess';
 
 const ROW_H = 50; // approx height of one move row (dp) — used to fit a page to the screen
+
+type PickerState =
+  | { phase: 'idle' }
+  | { phase: 'piece-selected'; from: Square; dests: Square[] }
+  | { phase: 'promoting'; from: Square; to: Square };
 
 interface ICell extends MoveCell { idx: number }
 interface Row { n: number; w?: ICell; b?: ICell }
@@ -45,7 +50,7 @@ function pliesToMoves(plies: Ply[]): SheetMove[] {
 export default function ConfirmSheet() {
   const { dark, t } = useApp();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
 
   const init = useMemo(() => {
     const s = getScan();
@@ -86,6 +91,18 @@ export default function ConfirmSheet() {
   const [cursor, setCursor] = useState(() => Math.max(0, plies.length - 1));
   const [editing, setEditing] = useState<ICell | null>(null);
   const [draft, setDraft] = useState('');
+  // Picker state for the in-modal tap-to-pick board. 'idle' = waiting for the first tap (source).
+  // 'piece-selected' = first tap landed on an own-color piece; `dests` lights up legal targets.
+  // 'promoting' = the second tap committed a pawn move to rank 1/8; the overlay asks which piece.
+  const [picker, setPicker] = useState<PickerState>({ phase: 'idle' });
+
+  // FEN to play from in the picker (the position right before the editing cell's move).
+  // null for 'pending' cells (those after the first illegal move) — board hidden in that case.
+  const pickerFen = useMemo(() => (editing ? fenBeforeCell(plies, editing.idx) : null), [editing, plies]);
+
+  // Reset the picker whenever the modal opens a new cell or closes.
+  useEffect(() => { setPicker({ phase: 'idle' }); }, [editing?.moveNumber, editing?.side]);
+
   const [inspecting, setInspecting] = useState(false);
 
   const needsAttention = cells.filter((c) => c.flag === 'uncertain' || c.flag === 'invalid');
@@ -126,6 +143,60 @@ export default function ConfirmSheet() {
     setMoves((prev) => prev.map((m) => (m.moveNumber === num ? { ...m, [key]: v } : m)));
     setUncertain((prev) => prev.filter((n) => n !== num)); // edited = reviewed → drop the amber flag
     setEditing(null);
+  }
+
+  // Commit a picked from/to (optionally with a promotion piece). Writes the canonical chess.js
+  // SAN through the same setMoves path as manual typing, so cascade re-validation keeps working.
+  function commitPickedMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n') {
+    if (!editing || !pickerFen) return;
+    const san = sanForMove(pickerFen, from, to, promotion);
+    if (!san) {
+      if (__DEV__) {
+        // Defensive: the dest was validated via legalDestsFrom; reaching here means picker
+        // state and pickerFen desynced (likely stale `plies` between taps). Surface in dev.
+        console.warn('[picker] commitPickedMove: illegal SAN', { from, to, promotion, fen: pickerFen });
+      }
+      return;
+    }
+    const key = editing.side === 'w' ? 'white' : 'black';
+    const num = editing.moveNumber;
+    setMoves((prev) => prev.map((m) => (m.moveNumber === num ? { ...m, [key]: san } : m)));
+    setUncertain((prev) => prev.filter((n) => n !== num));
+    setEditing(null);
+    setPicker({ phase: 'idle' });
+  }
+
+  // One handler routes every square tap through the picker state machine.
+  function onPickerSquare(sq: Square) {
+    if (!pickerFen) return;
+    // Promotion overlay is open → ignore taps on the board behind it.
+    if (picker.phase === 'promoting') return;
+
+    if (picker.phase === 'piece-selected') {
+      // Tap same source again → deselect.
+      if (sq === picker.from) { setPicker({ phase: 'idle' }); return; }
+      // Tap a legal destination → check for promotion.
+      if (picker.dests.includes(sq)) {
+        // Pawn arriving on rank 1 or rank 8 needs a promotion piece. Detect by reading the piece
+        // type from chess.js (more robust than re-parsing FEN here).
+        const isPromo =
+          (sq[1] === '8' || sq[1] === '1') &&
+          sanForMove(pickerFen, picker.from, sq, 'q') !== null && // legal as promotion
+          sanForMove(pickerFen, picker.from, sq) === null;         // illegal without piece
+        if (isPromo) { setPicker({ phase: 'promoting', from: picker.from, to: sq }); return; }
+        commitPickedMove(picker.from, sq);
+        return;
+      }
+      // Tap a non-destination square: if it holds an own-color piece, switch source.
+      const dests = legalDestsFrom(pickerFen, sq);
+      if (dests.length > 0) { setPicker({ phase: 'piece-selected', from: sq, dests }); return; }
+      // Otherwise ignore.
+      return;
+    }
+
+    // idle → first tap. Must land on an own-color piece with at least one legal move.
+    const dests = legalDestsFrom(pickerFen, sq);
+    if (dests.length > 0) setPicker({ phase: 'piece-selected', from: sq, dests });
   }
 
   // Persist the edited/re-validated plies, then review. `plies` already stops at the first illegal
@@ -263,35 +334,80 @@ export default function ConfirmSheet() {
       {/* edit move */}
       <Modal visible={!!editing} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
         <Pressable className="flex-1 items-center justify-center px-8" style={{ backgroundColor: 'rgba(0,0,0,0.35)' }} onPress={() => setEditing(null)}>
-          <Pressable onPress={() => {}} className="w-full rounded-2xl bg-card dark:bg-card-d border border-line dark:border-line-d p-4">
-            <Text className="text-[14px] font-semibold text-ink dark:text-ink-d mb-2">
-              {t('csheet.editMove', { n: editing?.moveNumber ?? 0, side: editing?.side === 'w' ? t('save.white') : t('save.black') })}
-            </Text>
-            <TextInput
-              value={draft} onChangeText={setDraft} autoFocus autoCapitalize="none" autoCorrect={false}
-              placeholder={t('csheet.editHint')} placeholderTextColor={subColor(dark)}
-              onSubmitEditing={saveEdit}
-              className="h-11 px-3 rounded-lg border border-line dark:border-line-d text-[16px] text-ink dark:text-ink-d"
-              style={{ fontVariant: ['tabular-nums'] }}
-            />
-            {!!editing?.suggest?.length && (
-              <View className="flex-row flex-wrap gap-2 mt-3">
-                <Text className="w-full text-[12px] text-sub dark:text-sub-d">{t('csheet.didYouMean')}</Text>
-                {editing.suggest.map((s) => (
-                  <Pressable key={s} onPress={() => setDraft(s)} className="h-9 px-3 rounded-lg bg-sage/15 border border-sage items-center justify-center">
-                    <Text className="text-sage text-[13px] font-semibold">{s}</Text>
-                  </Pressable>
-                ))}
+          <Pressable onPress={() => {}} className="w-full max-h-[88%] rounded-2xl bg-card dark:bg-card-d border border-line dark:border-line-d p-4">
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <Text className="text-[14px] font-semibold text-ink dark:text-ink-d mb-2">
+                {t('csheet.editMove', { n: editing?.moveNumber ?? 0, side: editing?.side === 'w' ? t('save.white') : t('save.black') })}
+              </Text>
+              {editing && editing.flag === 'pending' && (
+                <View className="flex-row items-start gap-1.5 mb-3 px-2 py-2 rounded-lg" style={{ backgroundColor: dark ? '#39331f' : '#FAF3E0' }}>
+                  <View className="w-2 h-2 rounded-full bg-amber mt-1.5" />
+                  <Text className="flex-1 text-[12.5px] text-ink dark:text-ink-d">{t('csheet.pendingHint')}</Text>
+                </View>
+              )}
+              <TextInput
+                value={draft} onChangeText={setDraft} autoFocus={!pickerFen} autoCapitalize="none" autoCorrect={false}
+                placeholder={t('csheet.editHint')} placeholderTextColor={subColor(dark)}
+                onSubmitEditing={saveEdit}
+                className="h-11 px-3 rounded-lg border border-line dark:border-line-d text-[16px] text-ink dark:text-ink-d"
+                style={{ fontVariant: ['tabular-nums'] }}
+              />
+
+              {pickerFen && (
+                <View className="mt-3 items-center">
+                  <Text className="text-[12px] text-sub dark:text-sub-d mb-2">{t('csheet.orTapAPiece')}</Text>
+                  <View style={{ position: 'relative' }}>
+                    <Board
+                      position={fenToPos(pickerFen)}
+                      size={Math.min(256, width - 96, height * 0.38)}
+                      dark={dark}
+                      onSquarePress={onPickerSquare}
+                      selected={picker.phase !== 'idle' ? picker.from : null}
+                      highlight={picker.phase === 'piece-selected' ? picker.dests : picker.phase === 'promoting' ? [picker.to] : null}
+                    />
+                    {picker.phase === 'promoting' && (
+                      <Pressable
+                        onPress={() => setPicker({ phase: 'piece-selected', from: picker.from, dests: legalDestsFrom(pickerFen, picker.from) })}
+                        style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' }}>
+                        <Pressable onPress={() => { /* swallow taps on the picker card */ }} className="bg-card dark:bg-card-d rounded-xl p-3 border border-line dark:border-line-d">
+                          <Text className="text-center text-[12px] text-sub dark:text-sub-d mb-2">{t('csheet.promoteTo')}</Text>
+                          <View className="flex-row gap-2">
+                            {(['q', 'r', 'b', 'n'] as const).map((p) => (
+                              <Pressable
+                                key={p}
+                                onPress={() => commitPickedMove(picker.from, picker.to, p)}
+                                className="w-12 h-12 rounded-lg bg-sage/15 border border-sage items-center justify-center">
+                                <Text className="text-sage text-[20px] font-semibold">{p.toUpperCase()}</Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                        </Pressable>
+                      </Pressable>
+                    )}
+                  </View>
+                  <Text className="text-[12px] text-sub dark:text-sub-d mt-2">{t('csheet.tapPiece')}</Text>
+                </View>
+              )}
+
+              {!!editing?.suggest?.length && (
+                <View className="flex-row flex-wrap gap-2 mt-3">
+                  <Text className="w-full text-[12px] text-sub dark:text-sub-d">{t('csheet.didYouMean')}</Text>
+                  {editing.suggest.map((s) => (
+                    <Pressable key={s} onPress={() => setDraft(s)} className="h-9 px-3 rounded-lg bg-sage/15 border border-sage items-center justify-center">
+                      <Text className="text-sage text-[13px] font-semibold">{s}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+              <View className="flex-row gap-2 mt-4">
+                <Pressable onPress={saveEdit} className="flex-1 h-11 rounded-lg bg-sage items-center justify-center">
+                  <Text className="text-white text-[14px] font-semibold">{t('common.save')}</Text>
+                </Pressable>
+                <Pressable onPress={() => setEditing(null)} className="flex-1 h-11 rounded-lg border border-line dark:border-line-d items-center justify-center">
+                  <Text className="text-ink dark:text-ink-d text-[14px] font-medium">{t('common.cancel')}</Text>
+                </Pressable>
               </View>
-            )}
-            <View className="flex-row gap-2 mt-4">
-              <Pressable onPress={saveEdit} className="flex-1 h-11 rounded-lg bg-sage items-center justify-center">
-                <Text className="text-white text-[14px] font-semibold">{t('common.save')}</Text>
-              </Pressable>
-              <Pressable onPress={() => setEditing(null)} className="flex-1 h-11 rounded-lg border border-line dark:border-line-d items-center justify-center">
-                <Text className="text-ink dark:text-ink-d text-[14px] font-medium">{t('common.cancel')}</Text>
-              </Pressable>
-            </View>
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
