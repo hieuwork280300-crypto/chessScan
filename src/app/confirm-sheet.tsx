@@ -338,6 +338,12 @@ export default function ConfirmSheet() {
             <Text className="text-[14px] font-semibold text-ink dark:text-ink-d mb-2">
               {t('csheet.editMove', { n: editing?.moveNumber ?? 0, side: editing?.side === 'w' ? t('save.white') : t('save.black') })}
             </Text>
+            {editing && editing.flag === 'pending' && (
+              <View className="flex-row items-start gap-1.5 mb-3 px-2 py-2 rounded-lg" style={{ backgroundColor: dark ? '#39331f' : '#FAF3E0' }}>
+                <View className="w-2 h-2 rounded-full bg-amber mt-1.5" />
+                <Text className="flex-1 text-[12.5px] text-ink dark:text-ink-d">{t('csheet.pendingHint')}</Text>
+              </View>
+            )}
             <TextInput
               value={draft} onChangeText={setDraft} autoFocus={!pickerFen} autoCapitalize="none" autoCorrect={false}
               placeholder={t('csheet.editHint')} placeholderTextColor={subColor(dark)}
