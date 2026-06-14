@@ -105,6 +105,12 @@ export default function Home() {
     router.push('/live');
   }
 
+  // v1: live OTB move-by-move recording is hidden. The score-sheet flow already covers "review my
+  // whole game" more reliably (one scan + validation), and per-move scanning is fragile on physical
+  // boards, costly (one API call per move), and looks like cheating in tournament halls. The code
+  // (live.tsx, liveGame.ts, liveStore.ts) is kept intact — flip this to true to bring it back in v2.
+  const LIVE_ENABLED = false;
+
   return (
     <Screen>
       <View className="flex-row items-center justify-between px-5 pb-1">
@@ -127,11 +133,13 @@ export default function Home() {
             art={<MiniSheetArt />}
             onPress={() => startScan('sheet')}
           />
-          <HomeTile
-            icon="camera" title={t('home.live')} sub={t('home.liveSub')}
-            art={<Board position={fenToPos(SCAN_FEN)} size={72} arrows={[{ from: 'f3', to: 'g5', width: 4, glow: true }]} />}
-            onPress={startLiveGame}
-          />
+          {LIVE_ENABLED && (
+            <HomeTile
+              icon="camera" title={t('home.live')} sub={t('home.liveSub')}
+              art={<Board position={fenToPos(SCAN_FEN)} size={72} arrows={[{ from: 'f3', to: 'g5', width: 4, glow: true }]} />}
+              onPress={startLiveGame}
+            />
+          )}
         </View>
 
         <View className="mt-8">
