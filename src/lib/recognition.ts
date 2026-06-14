@@ -68,13 +68,22 @@ Return ONLY JSON:
   "confidence": 0.0
 }
 
-Use only wK,wQ,wR,wB,wN,wP,bK,bQ,bR,bB,bN,bP.
-List occupied squares only, once each. Algebraic squares must describe the canonical
-position with White's home rank as rank 1, even if Black is nearest the camera.
-Count the visible piece bases before assigning squares. Distinguish the two colors by
-relative shade. A legal position has exactly one white king and one black king.
-If a piece identity is uncertain, make the best visual choice but do not add extra pieces.
-Do not include markdown or explanation.`;
+Use only wK,wQ,wR,wB,wN,wP,bK,bQ,bR,bB,bN,bP. List occupied squares only, once each.
+
+ASSIGNING SQUARES — read off the 8x8 GRID, never off the way a piece faces:
+- The rank nearest the camera is the low rank; the far rank is the high rank. The files run
+  left→right across the image, and you MUST count columns the SAME direction on the near row and
+  the far row.
+- The far-side pieces (usually Black) are seen from BEHIND. Do NOT mirror, rotate, or flip that
+  half: a piece in the Nth column from the left is on the same file whether it sits on the near row
+  or the far row. (A common mistake is flipping the opponent's back rank so its king and queen
+  swap — do not do this.)
+- Output canonical coordinates with White's home rank as rank 1 and files a→h from White's left,
+  even if Black is nearest the camera. Set "orientation" honestly so the app can rotate if needed.
+
+Count the visible piece bases before assigning squares. Distinguish the two colors by relative
+shade. A legal position has exactly one white king and one black king. If a piece identity is
+uncertain, make the best visual choice but do not add extra pieces. Do not include markdown.`;
 
 const SHEET_PROMPT = `You are an expert at reading chess score sheets (handwritten or printed). The sheet is a table with a move-number column and two move columns (White, then Black) per row. Many sheets split the game into two halves side by side (e.g. moves 1–20 on the left, 21–40 on the right) — read the LEFT block top-to-bottom first, then the RIGHT block, keeping move numbers in order.
 
