@@ -15,11 +15,13 @@
       "extends": "production",
       "autoIncrement": true,
       "channel": "testflight",
+      "environment": "production",
       "env": { "EXPO_PUBLIC_FREE_ACCESS": "1" }
     },
     "production": {
       "autoIncrement": true,
-      "channel": "production"
+      "channel": "production",
+      "environment": "production"
     }
   },
   "submit": {
