@@ -44,6 +44,27 @@ export default function Crop() {
     if ((!nat.w || !nat.h) && uri) Image.getSize(uri, (w, h) => setNat({ w, h }), () => {});
   }, [uri, nat.w, nat.h]);
 
+  // A downscaled copy used ONLY for what's drawn on screen (the backdrop image + the 2.6x
+  // magnifier loupe). The full-res `uri` is kept for the warp / recognition. Decoding the original
+  // photo (often 12MP ≈ 48MB per bitmap) twice for display is what made dragging lag and could
+  // OOM-crash the app on big captures. Falls back to the original until the resize finishes.
+  const [previewUri, setPreviewUri] = useState(uri);
+  useEffect(() => {
+    if (!nat.w || nat.w <= 1500) { setPreviewUri(uri); return; }
+    let alive = true;
+    (async () => {
+      try {
+        const out = await ImageManipulator.manipulateAsync(
+          uri,
+          [{ resize: { width: 1400 } }],
+          { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG },
+        );
+        if (alive) setPreviewUri(out.uri);
+      } catch { /* keep the original uri if the downscale fails */ }
+    })();
+    return () => { alive = false; };
+  }, [uri, nat.w]);
+
   // Where the contained image actually draws inside the measured box.
   const [box, setBox] = useState({ w: 0, h: 0 });
   const disp = useMemo(() => {
@@ -255,8 +276,8 @@ export default function Crop() {
       </View>
 
       <View style={{ flex: 1 }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-        {!!uri && (
-          <Image source={{ uri }} resizeMode="contain" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }} />
+        {!!previewUri && (
+          <Image source={{ uri: previewUri }} resizeMode="contain" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }} />
         )}
         {quad && (
           <>
@@ -277,7 +298,7 @@ export default function Crop() {
               const oy = L / 2 - (p.y - disp.y) * Z;
               return (
                 <View pointerEvents="none" style={{ position: 'absolute', left: ll, top: lt, width: L, height: L, borderRadius: L / 2, overflow: 'hidden', borderWidth: 2, borderColor: '#fff', backgroundColor: '#0c0d0f' }}>
-                  <Image source={{ uri }} resizeMode="stretch" style={{ position: 'absolute', left: ox, top: oy, width: disp.w * Z, height: disp.h * Z }} />
+                  <Image source={{ uri: previewUri }} resizeMode="stretch" style={{ position: 'absolute', left: ox, top: oy, width: disp.w * Z, height: disp.h * Z }} />
                   <View style={{ position: 'absolute', left: L / 2 - 0.5, top: 0, width: 1, height: L, backgroundColor: 'rgba(255,255,255,0.55)' }} />
                   <View style={{ position: 'absolute', top: L / 2 - 0.5, left: 0, height: 1, width: L, backgroundColor: 'rgba(255,255,255,0.55)' }} />
                   <View style={{ position: 'absolute', left: L / 2 - 7, top: L / 2 - 7, width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: C.sage }} />
