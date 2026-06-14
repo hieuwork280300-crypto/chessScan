@@ -48,6 +48,17 @@ function rotate180(p: Position): Position {
   return out;
 }
 
+// 90° clockwise board rotation — fixes a board photographed from the SIDE, which de-warps to a
+// sideways grid that neither Flip (180°) nor manual editing can sort out quickly. (col,row) →
+// (row, 7−col): a1→a8, h1→a1. Tap repeatedly to cycle through all four orientations.
+const rotate90Square = (sq: Square): Square =>
+  (FILES[parseInt(sq[1], 10) - 1] + (8 - FILES.indexOf(sq[0] as (typeof FILES)[number]))) as Square;
+function rotate90(p: Position): Position {
+  const out: Position = {};
+  for (const [sq, piece] of Object.entries(p)) out[rotate90Square(sq as Square)] = piece;
+  return out;
+}
+
 // A board photographed from Black's side reads upside-down: White's king lands on Black's side and
 // vice-versa. That's a *legal* FEN, so the engine "analyzes" it literally and returns nonsense
 // (pawns one step from promoting → g8=Q/g1=Q). Detect that strong signal and auto-rotate on load.
@@ -125,6 +136,13 @@ export default function ConfirmPosition() {
     setSuspect((s) => s.map(rotateSquare));
     setSel(null);
   }
+  // Board photographed from the side comes out sideways (90°); Flip can't fix that. Rotate 90° per
+  // tap until it's upright.
+  function turn90() {
+    setPos((p) => rotate90(p));
+    setSuspect((s) => s.map(rotate90Square));
+    setSel(null);
+  }
   function resetStart() {
     setPos(fenToPos(STD_FEN));
     setSuspect([]); setSel(null); setBrush(null);
@@ -184,10 +202,14 @@ export default function ConfirmPosition() {
         </View>
 
         <View className="items-center mt-3">
-          <View className="flex-row items-center" style={{ gap: 8 }}>
+          <View className="flex-row flex-wrap items-center justify-center" style={{ gap: 8 }}>
             <Pressable onPress={flip} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
               <Icon name="rotate" size={14} color={C.sub} />
               <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.flip')}</Text>
+            </Pressable>
+            <Pressable onPress={turn90} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
+              <Icon name="rotate" size={14} color={C.sub} />
+              <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.rotate90')}</Text>
             </Pressable>
             <Pressable onPress={resetStart} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
               <Icon name="retry" size={13} color={C.sub} />
