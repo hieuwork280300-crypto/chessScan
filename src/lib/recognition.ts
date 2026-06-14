@@ -13,11 +13,6 @@ const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
 // clean board in ~6s at low thinking) — the edge we need on real wooden boards vs competitors.
 const MODEL_POSITION = 'gemini-3-flash-preview';
 const MODEL_SHEET = 'gemini-3-flash-preview';
-// Tiered escalation: a hard/uncertain first read is re-checked with Gemini 3 Pro (the strongest
-// vision model) so only the difficult ~10% of scans pay the extra cost/latency.
-// NOTE: 'gemini-3-pro-preview' was retired by Google (404) — keep this on the current Pro preview;
-// if it ever 404s, escalation just degrades to the extra Flash read (handled), but update it here.
-const MODEL_ESCALATE = 'gemini-3.1-pro-preview';
 const endpoint = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
 // Temps for the escalation re-read (a second Flash read + the Pro read run in parallel).
@@ -33,7 +28,6 @@ const MAX_RETRIES = 2;
 // since it only runs on the hard scans. Score sheets keep a moderate budget for move-legality
 // disambiguation of messy handwriting.
 const POSITION_THINKING_BUDGET = 128;
-const ESCALATE_THINKING_BUDGET = 512;
 const SHEET_THINKING_BUDGET = 512;
 
 // Progress stages surfaced to the loading UI so a multi-second analyze feels responsive.
@@ -401,13 +395,14 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
   const t1Conf = typeof t1?.read.confidence === 'number' ? t1.read.confidence : 0;
   const t1Weak = !t1 || t1.quality.whiteKings !== 1 || t1.quality.blackKings !== 1 || t1Conf < 0.72;
 
-  // Tier 2 — escalate ONLY when the first read looks shaky: a second Flash read + the Pro read,
-  // then vote across all of them. So only the hard ~10% pay the extra latency/cost.
+  // Tier 2 — escalate ONLY when the first read looks shaky: ONE more Flash read to cross-check and
+  // surface disagreements. (We deliberately do NOT call Gemini 3 Pro here: on hard real-board photos
+  // it rarely fixed the read but cost ~5× — burning money for no gain. Flash + the manual editor is
+  // the better trade-off.)
   if (t1Weak) {
-    const settled = await Promise.allSettled([
-      ...ESCALATE_TEMPS.map((temp) => callGemini(MODEL_POSITION, POSITION_PROMPT, base64, temp, POSITION_THINKING_BUDGET)),
-      callGemini(MODEL_ESCALATE, POSITION_PROMPT, base64, 0, ESCALATE_THINKING_BUDGET),
-    ]);
+    const settled = await Promise.allSettled(
+      ESCALATE_TEMPS.map((temp) => callGemini(MODEL_POSITION, POSITION_PROMPT, base64, temp, POSITION_THINKING_BUDGET)),
+    );
     for (const s of settled) if (s.status === 'fulfilled') reads.push(s.value as PositionResponse);
     candidates = buildCandidates(reads);
   }
