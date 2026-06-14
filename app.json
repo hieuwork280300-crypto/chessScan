@@ -25,6 +25,8 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"
       ]
     },
@@ -66,6 +68,12 @@
       "eas": {
         "projectId": "bca0e5ad-2046-4495-ac1b-2a789448b143"
       }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/bca0e5ad-2046-4495-ac1b-2a789448b143"
     }
   }
 }
