@@ -84,9 +84,18 @@ ASSIGNING SQUARES — read off the 8x8 GRID, never off the way a piece faces:
 - Output canonical coordinates with White's home rank as rank 1 and files a→h from White's left,
   even if Black is nearest the camera. Set "orientation" honestly so the app can rotate if needed.
 
-Count the visible piece bases before assigning squares. Distinguish the two colors by relative
-shade. A legal position has exactly one white king and one black king. If a piece identity is
-uncertain, make the best visual choice but do not add extra pieces. Do not include markdown.`;
+Distinguish the two colours by relative shade. If a piece identity is uncertain, make the best
+visual choice but do not add extra pieces.
+
+COUNT LIMITS — a real game CANNOT exceed these. If your list breaks any, you mis-saw: recount and
+delete the duplicates/phantoms BEFORE answering:
+- At most 16 pieces per colour. At most 8 pawns per colour. EXACTLY one king per colour. Usually
+  one queen per colour.
+- Most squares are EMPTY — when unsure, leave a square empty rather than inventing a piece.
+- ONE physical piece = ONE entry. Do NOT double-count a piece because of its shadow, its
+  reflection/glare on glossy plastic, or the seam/fold line across the middle of a folding board.
+
+Do not include markdown.`;
 
 const SHEET_PROMPT = `You are an expert at reading chess score sheets (handwritten or printed). The sheet is a table with a move-number column and two move columns (White, then Black) per row. Many sheets split the game into two halves side by side (e.g. moves 1–20 on the left, 21–40 on the right) — read the LEFT block top-to-bottom first, then the RIGHT block, keeping move numbers in order.
 
@@ -405,7 +414,8 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
   let candidates = buildCandidates(reads);
   const t1 = candidates[0];
   const t1Conf = typeof t1?.read.confidence === 'number' ? t1.read.confidence : 0;
-  const t1Weak = !t1 || t1.quality.whiteKings !== 1 || t1.quality.blackKings !== 1 || t1Conf < 0.72;
+  const t1Weak = !t1 || t1.quality.whiteKings !== 1 || t1.quality.blackKings !== 1
+    || t1.quality.pieceCount > 32 || t1Conf < 0.72;
 
   // Tier 2 — escalate ONLY when the first read looks shaky: ONE more Flash read to cross-check and
   // surface disagreements. (We deliberately do NOT call Gemini 3 Pro here: on hard real-board photos
