@@ -15,7 +15,9 @@ const MODEL_POSITION = 'gemini-3-flash-preview';
 const MODEL_SHEET = 'gemini-3-flash-preview';
 // Tiered escalation: a hard/uncertain first read is re-checked with Gemini 3 Pro (the strongest
 // vision model) so only the difficult ~10% of scans pay the extra cost/latency.
-const MODEL_ESCALATE = 'gemini-3-pro-preview';
+// NOTE: 'gemini-3-pro-preview' was retired by Google (404) — keep this on the current Pro preview;
+// if it ever 404s, escalation just degrades to the extra Flash read (handled), but update it here.
+const MODEL_ESCALATE = 'gemini-3.1-pro-preview';
 const endpoint = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
 // Temps for the escalation re-read (a second Flash read + the Pro read run in parallel).
