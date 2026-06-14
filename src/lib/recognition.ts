@@ -135,7 +135,14 @@ async function geminiOnce(model: string, prompt: string, base64: string, tempera
   try {
     const res = await fetch(`${endpoint(model)}?key=${API_KEY}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      // Send the app identity so a Google Cloud "iOS apps" / "Android apps" key restriction accepts
+      // these calls but rejects a key scraped from the binary and used elsewhere. Harmless if no
+      // such restriction is set.
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Ios-Bundle-Identifier': 'com.chessscan.app',
+        'X-Android-Package': 'com.chessscan.app',
+      },
       signal: controller.signal,
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: base64 } }] }],
