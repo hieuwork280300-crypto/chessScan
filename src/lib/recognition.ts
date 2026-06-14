@@ -139,7 +139,7 @@ async function toBase64(uri: string, maxWidth = 1280): Promise<string> {
   const out = await ImageManipulator.manipulateAsync(
     uri,
     actions,
-    { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG, base64: true },
+    { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG, base64: true },
   );
   return out.base64 ?? '';
 }

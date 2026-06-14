@@ -186,7 +186,7 @@ export default function Crop() {
     try {
       const width = (distance(quad.tl, quad.tr) + distance(quad.bl, quad.br)) / 2;
       const height = (distance(quad.tl, quad.bl) + distance(quad.tr, quad.br)) / 2;
-      const maxOutput = isSheet ? 1400 : 1280;
+      const maxOutput = isSheet ? 1400 : 1600;
       const ratio = isSheet ? Math.max(0.45, Math.min(2.2, width / height)) : 1;
       const outputWidth = ratio >= 1 ? maxOutput : Math.round(maxOutput * ratio);
       const outputHeight = ratio >= 1 ? Math.round(maxOutput / ratio) : maxOutput;
