@@ -136,7 +136,7 @@ export default function Review() {
     (async () => {
       try {
         const fen = isSheet ? STARTING_FEN : posFen;
-        const res = await analyze(fen, { multipv: 3, depth: 16 });
+        const res = await analyze(fen, { multipv: 3, depth: 13 });
         if (cancelled || !res.lines.length) return;
         if (isSheet) {
           setLines([{ evalCp: 0, badge: 'yourgame', plies: sheetPlies }, ...res.lines.slice(0, 2)]);
@@ -219,7 +219,7 @@ export default function Review() {
       for (let p = 0; p <= sheetPlies.length; p++) {
         if (cancelled) { reviewingRef.current = false; return; }
         try {
-          const r = await analyze(fenAtPly(sheetPlies, p), { multipv: 1, depth: 12 });
+          const r = await analyze(fenAtPly(sheetPlies, p), { multipv: 1, depth: 10 });
           const l = r.lines[0];
           cps.push(l?.evalCp ?? 0);
           evals.push({ cp: l?.evalCp ?? 0, mate: l?.scoreMate });

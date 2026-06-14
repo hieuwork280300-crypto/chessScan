@@ -106,7 +106,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
         if (p) { clearTimeout(p.timer); pending.current = null; }
         if (p && p.lines.size) finish({ ...p, resolve }); // resolve with partial if we have it
         else reject(new Error('engine timeout'));
-      }, 30000);
+      }, 18000);
       const wrappedResolve = (r: EngineResult) => { if (settled) return; settled = true; clearTimeout(guard); resolve(r); };
       const wrappedReject = (e: unknown) => { if (settled) return; settled = true; clearTimeout(guard); reject(e); };
       const start = () => {
@@ -116,7 +116,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
           pending.current = null;
           if (p && p.lines.size) finish(p);
           else wrappedReject(new Error('depth timeout'));
-        }, 22000);
+        }, 10000);
         pending.current = { fen, turn, multipv, lines: new Map(), depth, resolve: wrappedResolve, reject: wrappedReject, timer };
         send('ucinewgame');
         send('setoption name MultiPV value ' + multipv);
