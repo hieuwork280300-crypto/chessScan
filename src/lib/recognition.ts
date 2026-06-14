@@ -71,6 +71,9 @@ Return ONLY JSON:
 Use only wK,wQ,wR,wB,wN,wP,bK,bQ,bR,bB,bN,bP. List occupied squares only, once each.
 
 ASSIGNING SQUARES — read off the 8x8 GRID, never off the way a piece faces:
+- PRINTED COORDINATES WIN: if the board has file letters (a–h) and/or rank numbers (1–8) printed on
+  its edge, READ THEM and use them to anchor every square and the file direction. They override any
+  guess about orientation — trust the labels.
 - The rank nearest the camera is the low rank; the far rank is the high rank. The files run
   left→right across the image, and you MUST count columns the SAME direction on the near row and
   the far row.
