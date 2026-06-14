@@ -157,9 +157,25 @@ window.__warp = function(req) {
         }
       }
 
+      // Measure focus on the RAW de-warp (before enhancement, so the blur gate stays honest).
+      var focus = sharpness(dst.data, ow, oh);
+
+      // Enhance for recognition: a mild contrast S-curve lifts piece-vs-square separation on dim
+      // boards, and a soft highlight rolloff tames the specular GLARE that glossy plastic pieces
+      // throw (which otherwise blows out into phantom/merged pieces). Applied equally to R,G,B so
+      // the white-vs-black piece colour is preserved.
+      var C = 1.28, HI = 236;
+      for (var p = 0; p < dst.data.length; p += 4) {
+        for (var c = 0; c < 3; c++) {
+          var val = (dst.data[p + c] - 128) * C + 128;
+          if (val > HI) val = HI + (val - HI) * 0.45; // compress specular hotspots, keep matte whites
+          dst.data[p + c] = val < 0 ? 0 : (val > 255 ? 255 : val);
+        }
+      }
+
       dstCtx.putImageData(dst, 0, 0);
       var base64 = dstCanvas.toDataURL('image/jpeg', 0.94).split(',')[1];
-      post({ id: req.id, base64: base64, sharpness: sharpness(dst.data, ow, oh) });
+      post({ id: req.id, base64: base64, sharpness: focus });
     } catch (error) {
       post({ id: req.id, error: String(error && error.message || error) });
     }
