@@ -23,7 +23,7 @@ const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 if (!KEY) { console.error('Thiếu EXPO_PUBLIC_GEMINI_API_KEY trong .env'); process.exit(1); }
 
 async function gemini(prompt, b64, thinkingBudget) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${KEY}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${KEY}`;
   const r = await fetch(url, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
