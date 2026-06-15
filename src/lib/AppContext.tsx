@@ -6,6 +6,7 @@ import { useColorScheme } from 'nativewind';
 import { makeT, type TFn } from '@/lib/i18n';
 import {
   DEFAULT_PROFILE, loadDark, loadLang, loadProfile, saveDark, saveLang, saveProfile,
+  loadLastCrash, clearLastCrash,
 } from '@/lib/storage';
 import { isSubscribed } from '@/lib/purchases';
 import type { Lang, UserProfile } from '@/types/chess';
@@ -47,13 +48,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     (async () => {
-      const [d, l, p, sub] = await Promise.all([loadDark(), loadLang(), loadProfile(), isSubscribed()]);
-      setDark(d);
-      setColorScheme(d ? 'dark' : 'light');
-      setLangState(l);
-      setProfileState(p);
-      setEntitled(sub);
-      setReady(true);
+      let loadedLang: Lang = 'en';
+      try {
+        const [d, l, p, sub] = await Promise.all([loadDark(), loadLang(), loadProfile(), isSubscribed()]);
+        loadedLang = l;
+        setDark(d);
+        setColorScheme(d ? 'dark' : 'light');
+        setLangState(l);
+        setProfileState(p);
+        setEntitled(sub);
+      } catch {
+        // A storage/SDK failure must never wedge the app on the splash screen — fall through to
+        // defaults and still mark ready.
+      } finally {
+        setReady(true);
+      }
+      // If the previous session crashed, the global handler persisted it — surface it once so the
+      // cause is visible in-app, then clear it.
+      try {
+        const crash = await loadLastCrash();
+        if (crash) {
+          await clearLastCrash();
+          toast(makeT(loadedLang)('crash.last', { msg: crash.message }));
+        }
+      } catch { /* diagnostics only — never block startup on this */ }
     })();
     return () => { if (toastTimer.current) clearTimeout(toastTimer.current); };
   }, [setColorScheme]);

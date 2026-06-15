@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useEffect,
   useImperativeHandle,
   useRef,
 } from 'react';
@@ -33,6 +34,7 @@ interface WarpRequest {
 export interface WarpResult {
   uri: string;
   sharpness: number; // variance-of-Laplacian focus score of the de-warped image (higher = sharper)
+  base64: string;    // the de-warped JPEG (q0.94) — pass straight to recognition to avoid re-encoding
 }
 
 export interface PerspectiveWarpHandle {
@@ -175,6 +177,12 @@ window.__warp = function(req) {
 
       dstCtx.putImageData(dst, 0, 0);
       var base64 = dstCanvas.toDataURL('image/jpeg', 0.94).split(',')[1];
+      // Release the large pixel buffers + canvas backing stores now (≈10MB each for src/dst at
+      // ~1600²) so a second scan doesn't stack tens of MB of bitmaps in the WebView heap before GC
+      // runs — a real OOM/crash risk on low-RAM devices. The next warp() resizes the canvases back.
+      src = null; dst = null;
+      srcCanvas.width = srcCanvas.height = 0;
+      dstCanvas.width = dstCanvas.height = 0;
       post({ id: req.id, base64: base64, sharpness: focus });
     } catch (error) {
       post({ id: req.id, error: String(error && error.message || error) });
@@ -208,6 +216,17 @@ export const PerspectiveWarp = forwardRef<PerspectiveWarpHandle>(
     const webRef = useRef<WebView>(null);
     const ready = useRef(false);
     const pending = useRef(new Map<string, Pending>());
+
+    // On unmount (e.g. user backs out mid-scan), drop any in-flight jobs so their timers and the
+    // large-image closures they hold don't leak. We don't reject — the parent screen is unmounting
+    // too, so settling would only fire setState on a dead component.
+    useEffect(() => {
+      const jobs = pending.current;
+      return () => {
+        jobs.forEach((job) => clearTimeout(job.timer));
+        jobs.clear();
+      };
+    }, []);
 
     async function waitUntilReady(): Promise<void> {
       for (let attempt = 0; attempt < 80; attempt++) {
@@ -302,7 +321,11 @@ export const PerspectiveWarp = forwardRef<PerspectiveWarpHandle>(
         await FileSystem.writeAsStringAsync(uri, message.base64, {
           encoding: FileSystem.EncodingType.Base64,
         });
-        job.resolve({ uri, sharpness: typeof message.sharpness === 'number' ? message.sharpness : 0 });
+        job.resolve({
+          uri,
+          sharpness: typeof message.sharpness === 'number' ? message.sharpness : 0,
+          base64: message.base64,
+        });
       } catch (error) {
         job.reject(error instanceof Error ? error : new Error(String(error)));
       }

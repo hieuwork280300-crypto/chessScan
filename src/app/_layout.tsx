@@ -13,6 +13,10 @@ import { Caveat_500Medium } from '@expo-google-fonts/caveat';
 import { AppProvider, useApp } from '@/lib/AppContext';
 import { EngineProvider } from '@/lib/engine/EngineProvider';
 import { Toast } from '@/components/Toast';
+import { installCrashLogger } from '@/lib/crashLog';
+
+// Capture otherwise-invisible fatal JS errors as early as possible (before any screen mounts).
+installCrashLogger();
 
 SplashScreen.preventAutoHideAsync();
 

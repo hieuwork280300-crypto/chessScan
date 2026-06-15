@@ -2,6 +2,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { DefaultColor, Lang, SavedGame, UserProfile } from '@/types/chess';
+import type { CrashRecord } from '@/lib/crashLog';
 
 const KEYS = {
   lang: 'cs-language',
@@ -11,6 +12,7 @@ const KEYS = {
   games: 'cs-saved-games',
   subscribed: 'cs-subscribed',
   quiz: 'cs-quiz',
+  crash: 'cs-last-crash',
 } as const;
 
 export const DEFAULT_PROFILE: UserProfile = { displayName: '', defaultColor: 'white' };
@@ -88,5 +90,10 @@ export const setSubscribed = (v: boolean) => AsyncStorage.setItem(KEYS.subscribe
 // ── Onboarding quiz answers (kept for later personalization) ──
 export const loadQuiz = () => getJSON<Record<string, string>>(KEYS.quiz, {});
 export const saveQuiz = (a: Record<string, string>) => setJSON(KEYS.quiz, a);
+
+// ── Last crash (written by the global error handler; surfaced + cleared on next launch) ──
+export const saveLastCrash = (c: CrashRecord) => setJSON(KEYS.crash, c);
+export const loadLastCrash = () => getJSON<CrashRecord | null>(KEYS.crash, null);
+export const clearLastCrash = () => AsyncStorage.removeItem(KEYS.crash).catch(() => {});
 
 export type { DefaultColor };
