@@ -59,6 +59,17 @@ function rotate90(p: Position): Position {
   return out;
 }
 
+// Horizontal mirror across the file axis — fixes a read whose left/right (a↔h) came out reversed,
+// which Flip (180°) and Rotate (90°) can't undo without also moving White to the far side. Rank is
+// unchanged; file f → 7−f (a↔h, b↔g, …). Colors unchanged.
+const mirrorSquare = (sq: Square): Square =>
+  (FILES[7 - FILES.indexOf(sq[0] as (typeof FILES)[number])] + sq[1]) as Square;
+function mirror(p: Position): Position {
+  const out: Position = {};
+  for (const [sq, piece] of Object.entries(p)) out[mirrorSquare(sq as Square)] = piece;
+  return out;
+}
+
 // A board photographed from Black's side reads upside-down: White's king lands on Black's side and
 // vice-versa. That's a *legal* FEN, so the engine "analyzes" it literally and returns nonsense
 // (pawns one step from promoting → g8=Q/g1=Q). Detect that strong signal and auto-rotate on load.
@@ -143,6 +154,13 @@ export default function ConfirmPosition() {
     setSuspect((s) => s.map(rotate90Square));
     setSel(null);
   }
+  // Left/right got swapped (a↔h) but White is already on the near side — mirror across the files
+  // instead of flipping, so White stays at the bottom.
+  function mirrorLR() {
+    setPos((p) => mirror(p));
+    setSuspect((s) => s.map(mirrorSquare));
+    setSel(null);
+  }
   function resetStart() {
     setPos(fenToPos(STD_FEN));
     setSuspect([]); setSel(null); setBrush(null);
@@ -206,6 +224,10 @@ export default function ConfirmPosition() {
             <Pressable onPress={flip} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
               <Icon name="rotate" size={14} color={C.sub} />
               <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.flip')}</Text>
+            </Pressable>
+            <Pressable onPress={mirrorLR} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
+              <Icon name="mirror" size={14} color={C.sub} />
+              <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.mirror')}</Text>
             </Pressable>
             <Pressable onPress={turn90} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
               <Icon name="rotate" size={14} color={C.sub} />

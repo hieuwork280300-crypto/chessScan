@@ -179,11 +179,13 @@ export default function Crop() {
   }
 
   // Run recognition on the already-prepared (de-warped/cropped) image. Quota/error surfaced here.
-  async function recognize(correctedUri: string) {
+  // preEncoded = the de-warp's own JPEG base64, passed straight through so recognition doesn't
+  // re-encode the same pixels a second time (lossy). Absent on the non-warp paths.
+  async function recognize(correctedUri: string, preEncoded?: string) {
     setBusy(true);
     try {
-      if (isLive) await processLiveScan(correctedUri, setStage);
-      else await processScan(correctedUri, isSheet, setStage, isAppend);
+      if (isLive) await processLiveScan(correctedUri, setStage, preEncoded);
+      else await processScan(correctedUri, isSheet, setStage, isAppend, preEncoded);
     } catch (e) {
       clearScan();
       setBusy(false);
@@ -203,6 +205,7 @@ export default function Crop() {
     setStage('prepare');
 
     let correctedUri: string;
+    let warpedBase64: string | undefined; // the de-warp's JPEG, reused by recognition (no re-encode)
     let sharpness = Infinity; // fallback (non-warp) path skips the blur gate
     try {
       const width = (distance(quad.tl, quad.tr) + distance(quad.bl, quad.br)) / 2;
@@ -225,6 +228,7 @@ export default function Crop() {
         });
         correctedUri = warped.uri;
         sharpness = warped.sharpness;
+        warpedBase64 = warped.base64;
       } catch {
         correctedUri = await fallbackRectCrop(quad);
       }
@@ -240,11 +244,11 @@ export default function Crop() {
       setBusy(false);
       Alert.alert(t('crop.blurTitle'), t('crop.blurBody'), [
         { text: t('crop.retake'), style: 'cancel' },
-        { text: t('crop.analyzeAnyway'), onPress: () => recognize(correctedUri) },
+        { text: t('crop.analyzeAnyway'), onPress: () => recognize(correctedUri, warpedBase64) },
       ]);
       return;
     }
-    await recognize(correctedUri);
+    await recognize(correctedUri, warpedBase64);
   }
 
   const handle = (key: string, panHandlers: object, cx: number, cy: number) => (

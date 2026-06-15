@@ -31,10 +31,10 @@ function pliesToMoves(plies: string[]): SheetMove[] {
 // Live OTB recording: recognize the board, infer the move(s) played since the last scan, append
 // them to the running game, and return to the Live screen. Throws on a misread (no legal 1–2 ply
 // sequence matches) so the caller can ask the user to re-scan — a bad read never enters the game.
-export async function processLiveScan(uri: string | undefined, onStage?: (s: ScanStage) => void): Promise<void> {
+export async function processLiveScan(uri: string | undefined, onStage?: (s: ScanStage) => void, imageBase64?: string): Promise<void> {
   const live = getLive();
   if (!live) { router.replace('/live'); return; }
-  const r = await recognizePosition(uri, onStage);
+  const r = await recognizePosition(uri, onStage, imageBase64);
   // First scan establishes the starting position; later scans must be a legal 1–2 ply diff.
   if (!live.currentFen) {
     setLiveBase(r.fen);
@@ -52,9 +52,10 @@ export async function processScan(
   isSheet: boolean,
   onStage?: (s: ScanStage) => void,
   append = false,
+  imageBase64?: string,
 ): Promise<void> {
   if (isSheet) {
-    const r = await recognizeScoreSheet(uri, onStage);
+    const r = await recognizeScoreSheet(uri, onStage, imageBase64);
     let moves = r.moves;
     let uncertain = r.uncertain;
     let result = r.result;
@@ -80,7 +81,7 @@ export async function processScan(
     });
     router.replace('/confirm-sheet');
   } else {
-    const r = await recognizePosition(uri, onStage);
+    const r = await recognizePosition(uri, onStage, imageBase64);
     setScan({
       mode: 'position', imageUri: uri, fen: r.fen, confidence: r.confidence,
       mock: r.mock, uncertainSquares: r.uncertainSquares, orientation: r.orientation,

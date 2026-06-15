@@ -70,22 +70,37 @@ Return ONLY JSON:
 
 Use only wK,wQ,wR,wB,wN,wP,bK,bQ,bR,bB,bN,bP. List occupied squares only, once each.
 
-ASSIGNING SQUARES — read off the 8x8 GRID, never off the way a piece faces:
-- PRINTED COORDINATES WIN: if the board has file letters (a–h) and/or rank numbers (1–8) printed on
-  its edge, READ THEM and use them to anchor every square and the file direction. They override any
-  guess about orientation — trust the labels.
-- The rank nearest the camera is the low rank; the far rank is the high rank. The files run
-  left→right across the image, and you MUST count columns the SAME direction on the near row and
-  the far row.
-- The far-side pieces (usually Black) are seen from BEHIND. Do NOT mirror, rotate, or flip that
-  half: a piece in the Nth column from the left is on the same file whether it sits on the near row
-  or the far row. (A common mistake is flipping the opponent's back rank so its king and queen
-  swap — do not do this.)
-- Output canonical coordinates with White's home rank as rank 1 and files a→h from White's left,
-  even if Black is nearest the camera. Set "orientation" honestly so the app can rotate if needed.
+PIECE SHAPES — tell pieces apart by SILHOUETTE, not by size alone:
+- King: tallest, a CROSS or small ball-on-stem on top.
+- Queen: second tallest, a CROWN with points / a coronet.
+- Rook: a flat CASTLE / crenellated (battlement) top.
+- Bishop: a rounded top with a SLIT / notch cut into it.
+- Knight: a HORSE HEAD — the only asymmetric piece, the easiest to spot.
+- Pawn: the SMALLEST piece, a plain ROUND ball on top.
+A piece you label a pawn MUST be the smallest on its file — if it is tall or has a crown/cross it is
+NOT a pawn (a back-rank piece misread as a pawn is the most common error).
 
-Distinguish the two colours by relative shade. If a piece identity is uncertain, make the best
-visual choice but do not add extra pieces.
+ASSIGNING SQUARES — read off the 8x8 GRID, never off the way a piece faces:
+- PIECE COLOUR DECIDES THE RANKS — this is absolute: the side where the WHITE pieces sit IS ranks
+  1–2, and the side where the BLACK pieces sit IS ranks 7–8. White's home rank is rank 1, ALWAYS.
+  Do this even if the board has rank NUMBERS printed on its edge — cheap boards are often labelled
+  the wrong way round (e.g. an "8" printed next to the White pieces). IGNORE printed rank numbers
+  for deciding which side is rank 1; the colour of the pieces is the only authority.
+- PRINTED FILE LETTERS (a–h) help with LEFT/RIGHT ONLY: if file letters are printed on the edge,
+  use them to get the file direction right (which side is the a-file). If no letters are visible,
+  use the rule that with White nearest, the a-file is on White's left.
+- The files run left→right across the image, and you MUST count columns the SAME direction on the
+  near row and the far row.
+- The far-side pieces are seen from BEHIND. Do NOT mirror, rotate, or flip that half: a piece in the
+  Nth column from the left is on the same file whether it sits on the near row or the far row.
+  (A common mistake is flipping the opponent's back rank so its king and queen swap — do not do this.)
+- Output canonical coordinates with White's home rank as rank 1 and files a→h from White's left.
+  Set "orientation" to "white-bottom" if the White pieces are nearest the camera, "black-bottom" if
+  the Black pieces are nearest, else "uncertain" — so the app can rotate if needed.
+
+COLOUR by the piece's own material/shade, NOT by the square it stands on. Glare or reflection on
+glossy plastic does not turn a black piece white; shadow does not turn a white piece black. If a
+piece's identity is genuinely uncertain, make the best visual choice but do not add extra pieces.
 
 COUNT LIMITS — a real game CANNOT exceed these. If your list breaks any, you mis-saw: recount and
 delete the duplicates/phantoms BEFORE answering:
@@ -94,6 +109,12 @@ delete the duplicates/phantoms BEFORE answering:
 - Most squares are EMPTY — when unsure, leave a square empty rather than inventing a piece.
 - ONE physical piece = ONE entry. Do NOT double-count a piece because of its shadow, its
   reflection/glare on glossy plastic, or the seam/fold line across the middle of a folding board.
+
+PROCESS — scan the grid systematically rank by rank (top row to bottom row), and within each row file
+by file (left to right). Then, BEFORE you answer, COUNT your own list and verify it: ≤8 pawns and ≤16
+pieces per colour, EXACTLY one king per colour. If any count is impossible, you mis-saw a piece —
+re-examine that piece's shape and fix it (it is usually a tall piece wrongly called a pawn, or a
+duplicate from glare) before returning.
 
 Do not include markdown.`;
 
@@ -397,13 +418,16 @@ function buildCandidates(reads: PositionResponse[]): Candidate[] {
     .sort((a, b) => b.quality.score - a.quality.score);
 }
 
-export async function recognizePosition(imageUri?: string, onStage?: (s: ScanStage) => void): Promise<RecognizedPosition> {
+export async function recognizePosition(imageUri?: string, onStage?: (s: ScanStage) => void, preEncoded?: string): Promise<RecognizedPosition> {
   if (!API_KEY || !imageUri) {
     await delay(1000);
     return { fen: `${SCAN_FEN} w - - 0 1`, confidence: 0.6, mock: true, uncertainSquares: [] };
   }
   onStage?.('prepare');
-  const base64 = await toBase64(imageUri, 1600); // encode once, reuse across every read
+  // Reuse the de-warp's JPEG when the crop screen already produced one — re-encoding it here would
+  // be a second lossy JPEG pass over the exact pixels the model needs. Fall back to encoding the raw
+  // image only for the non-warp paths (screenshots, "whole image").
+  const base64 = preEncoded || (await toBase64(imageUri, 1600));
   onStage?.('read');
 
   // Tier 1 — one fast Gemini 3 Flash read. Most scans stop here (~6s, cheap).
@@ -454,10 +478,14 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
   let confidence: number;
   if (candidates.length >= 2) {
     uncertain = differingSquares(candidates.map(({ board }) => board));
+    // Trust the MEASURED agreement between independent reads, not the model's self-reported
+    // confidence — at temperature 0 the self-report is near-flat and unreliable. Cross-read
+    // agreement is the only signal that actually correlates with correctness here.
     const agreement = boardAgreement(candidates[0].board, candidates[1].board);
-    const measuredConfidence = (agreement.occupied + agreement.exact) / 2;
-    confidence = +Math.min(reportedConfidence, measuredConfidence).toFixed(2);
+    confidence = +((agreement.occupied + agreement.exact) / 2).toFixed(2);
   } else {
+    // Single read → no agreement signal to lean on. Treat as inherently uncertain (cap 0.6) so the
+    // Confirm screen nudges the user to double-check rather than over-trusting one flat self-report.
     confidence = +Math.min(reportedConfidence, 0.6).toFixed(2);
   }
   if (!kingsOk) confidence = Math.min(confidence, 0.2);
@@ -471,7 +499,7 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
   };
 }
 
-export async function recognizeScoreSheet(imageUri?: string, onStage?: (s: ScanStage) => void): Promise<RecognizedSheet> {
+export async function recognizeScoreSheet(imageUri?: string, onStage?: (s: ScanStage) => void, preEncoded?: string): Promise<RecognizedSheet> {
   if (!API_KEY || !imageUri) {
     await delay(1200);
     const moves: SheetMove[] = [];
@@ -481,7 +509,8 @@ export async function recognizeScoreSheet(imageUri?: string, onStage?: (s: ScanS
     return { moves, result: '*', uncertain: [3, 7], confidence: 0.6, mock: true };
   }
   onStage?.('prepare');
-  const base64 = await toBase64(imageUri, 2400); // sheets need high res for small handwriting
+  // Reuse the de-warp's JPEG when present (skips a second lossy encode); else encode the raw image.
+  const base64 = preEncoded || (await toBase64(imageUri, 2400)); // sheets need high res for small handwriting
   onStage?.('read');
   const x = (await callGemini(MODEL_SHEET, SHEET_PROMPT, base64, 0, SHEET_THINKING_BUDGET)) as {
     moves?: SheetMove[]; result?: string; uncertainMoves?: number[]; confidence?: number;

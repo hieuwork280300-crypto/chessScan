@@ -9,7 +9,7 @@ export type IconName =
   | 'chevronDown' | 'arrowRight' | 'sun' | 'moon' | 'bookmark' | 'share' | 'retry'
   | 'play' | 'pause' | 'skipBack' | 'skipForward' | 'info' | 'search' | 'image'
   | 'fileText' | 'alertCircle' | 'trash' | 'download' | 'fileDown' | 'arrowUpDown'
-  | 'check' | 'pencil' | 'rotate' | 'eraser' | 'externalLink' | 'maximize';
+  | 'check' | 'pencil' | 'rotate' | 'mirror' | 'eraser' | 'externalLink' | 'maximize';
 
 interface Props {
   name: IconName;
@@ -81,6 +81,12 @@ const ICONS: Record<IconName, () => React.ReactNode> = {
   check: () => [P('M20 6 9 17l-5-5')],
   pencil: () => [P('M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z', 1), P('m15 5 4 4', 2)],
   rotate: () => [P('M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8', 1), P('M21 3v5h-5', 2)],
+  // flip-horizontal: two brackets facing each other across a dashed centre line = left/right mirror.
+  mirror: () => [
+    P('M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3', 1),
+    P('M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3', 2),
+    P('M12 2v2', 3), P('M12 8v2', 4), P('M12 14v2', 5), P('M12 20v2', 6),
+  ],
   eraser: () => [
     P('m7 21-4.3-4.3a1 1 0 0 1 0-1.4l9.6-9.6a1 1 0 0 1 1.4 0l4.3 4.3a1 1 0 0 1 0 1.4L13 21', 1),
     P('M22 21H7', 2), P('m5 11 9 9', 3),
