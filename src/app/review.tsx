@@ -116,9 +116,9 @@ function ActionBtn({ icon, label, onPress }: { icon: IconName; label: string; on
 // Score-sheet move-analysis panel (native-graded). The selected move's grade and, for a flagged move,
 // the engine's better moves — TAP one to preview it on the board. Summary + key moments live in a
 // separate card above the move strip. Falls back to a hint when the move was fine.
-function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, betterMoves, previewIdx, onPreview, onLichess }: {
+function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, moverColor, betterMoves, previewIdx, onPreview, onLichess }: {
   review: GameReview | null; reviewPct: number; isBad: boolean; quality: MoveQuality | undefined;
-  playedSan: string; betterMoves: MultiPVLine[] | null;
+  playedSan: string; moverColor: 'w' | 'b'; betterMoves: MultiPVLine[] | null;
   previewIdx: number | null; onPreview: (i: number | null) => void; onLichess: () => void;
 }) {
   const { t } = useApp();
@@ -150,6 +150,9 @@ function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, betterM
           <Text className="text-[11px] font-semibold text-sub dark:text-sub-d mt-2.5 mb-1 uppercase" style={{ letterSpacing: 0.5 }}>{t('gameReview.betterMoves')}</Text>
           {betterMoves ? betterMoves.slice(0, 2).map((l, i) => {
             const active = previewIdx === i;
+            // Engine evalCp is White-perspective; show it from the MOVER's side so a Black move's
+            // better option reads as better (green / +) instead of looking inverted.
+            const cp = moverColor === 'b' ? -l.evalCp : l.evalCp;
             return (
               <Pressable key={i} onPress={() => onPreview(active ? null : i)}
                 className={'flex-row items-center gap-2 py-1.5 px-2 rounded-lg ' + (active ? 'bg-sage/15 border border-sage/40' : 'border border-transparent active:bg-black/5 dark:active:bg-white/10')}>
@@ -158,7 +161,7 @@ function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, betterM
                 <Text numberOfLines={1} className="flex-1 text-[12px] text-sub dark:text-sub-d" style={{ fontVariant: ['tabular-nums'] }}>
                   {l.plies.slice(1, 5).map((p) => p.san).join(' ')}
                 </Text>
-                <Text className="text-[13px] font-bold" style={{ color: l.evalCp >= 0 ? C.sage : '#C2533F', fontVariant: ['tabular-nums'] }}>{fmtCp(l.evalCp)}</Text>
+                <Text className="text-[13px] font-bold" style={{ color: cp >= 0 ? C.sage : '#C2533F', fontVariant: ['tabular-nums'] }}>{fmtCp(cp)}</Text>
               </Pressable>
             );
           }) : (
@@ -389,8 +392,13 @@ export default function Review() {
       try {
         const r = await analyze(fenAtPly(sheetPlies, safePly - 1, gameStart), { multipv: 3, depth: 12, noCloud: true });
         if (cancelled) return;
-        cacheSet(betterCache, key, r.lines);
-        setBetterMoves(r.lines);
+        // Drop the move actually played from the "better moves" list — it's the move being graded, so
+        // listing it as an alternative to itself is nonsensical (and was happening when it landed in
+        // the engine's top 3). Filter at the source so preview indices stay aligned with the list.
+        const played = plies[safePly - 1]?.san;
+        const better = r.lines.filter((l) => l.plies[0]?.san !== played);
+        cacheSet(betterCache, key, better);
+        setBetterMoves(better);
       } catch { /* leave null — card shows the grade without alternatives */ }
     })();
     return () => { cancelled = true; };
@@ -512,11 +520,6 @@ export default function Review() {
     if (router.canDismiss()) router.dismissAll();
     router.push({ pathname: '/camera', params: { mode: scanMode } });
   }
-  // Collapse the whole scan pipeline back to Home (Back only steps one screen at a time).
-  function goHome() {
-    if (router.canDismiss()) router.dismissAll();
-    else router.replace('/home');
-  }
 
   return (
     <Screen edges={{ top: true, bottom: false }}>
@@ -538,7 +541,6 @@ export default function Review() {
         <Pressable onPress={openLichess} hitSlop={8} accessibilityLabel={t('gameReview.openLichess')} className="w-9 h-9 items-center justify-center rounded-full active:bg-black/5 dark:active:bg-white/10">
           <Icon name="externalLink" size={19} color={C.sage} />
         </Pressable>
-        <IconButton name="home" label={t('common.home')} onPress={goHome} />
         <SettingsButton />
       </View>
 
@@ -688,7 +690,9 @@ export default function Review() {
           canGrade ? (
             <SheetGradePanel
               review={gameReview} reviewPct={reviewPct} isBad={isBad} quality={inspectedQuality}
-              playedSan={safePly > 0 ? plies[safePly - 1]?.san ?? '' : ''} betterMoves={betterMoves}
+              playedSan={safePly > 0 ? plies[safePly - 1]?.san ?? '' : ''}
+              moverColor={(safePly - 1) % 2 === 0 ? baseTurn : (baseTurn === 'w' ? 'b' : 'w')}
+              betterMoves={betterMoves}
               previewIdx={previewIdx} onPreview={setPreviewIdx} onLichess={openLichess}
             />
           ) : (
