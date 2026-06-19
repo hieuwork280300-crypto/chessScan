@@ -262,6 +262,20 @@ export default function Review() {
   const isYourGame = line.badge === 'yourgame';
 
   const sheetKey = useMemo(() => (isSheet ? sheetPlies.map((p) => p.san).join(' ') : ''), [isSheet, sheetPlies]);
+  // Move-number labels for the game strip, derived from the start FEN's full-move count + side — a
+  // play-forward game can start mid-game or on Black's move, so 1-based-white-first is wrong.
+  const gameMoveLabels = useMemo(() => {
+    const startNo = parseInt(gameStart.split(' ')[5] || '1', 10);
+    const startWhite = gameStart.split(' ')[1] !== 'b';
+    let mn = startNo;
+    return sheetPlies.map((_, i) => {
+      const white = startWhite ? i % 2 === 0 : i % 2 === 1;
+      if (white) return `${mn}.`;
+      const lbl = i === 0 ? `${mn}…` : '';
+      mn += 1;
+      return lbl;
+    });
+  }, [sheetPlies, gameStart]);
   const [gameEvals, setGameEvals] = useState<number[] | null>(null);
   const [gameReview, setGameReview] = useState<GameReview | null>(null);
   const [reviewPct, setReviewPct] = useState(0);
@@ -502,8 +516,8 @@ export default function Review() {
 
       {/* board + eval bar (shows the tapped better-move preview when one is active) */}
       <View className="flex-row items-center justify-center gap-2.5 px-3 pt-2">
-        <EvalBar cp={displayCp} height={BOARD} dark={dark} />
-        <Board position={displayBoard} size={BOARD} arrows={displayArrows} dark={dark} lastMove={displayLast} check={displayCheck} />
+        <EvalBar cp={displayCp} height={BOARD} dark={dark} flip={baseTurn === 'b'} />
+        <Board position={displayBoard} size={BOARD} arrows={displayArrows} dark={dark} lastMove={displayLast} check={displayCheck} flip={baseTurn === 'b'} />
       </View>
 
       {/* position scan: a clear "best move" callout — the answer the user came for */}
@@ -595,7 +609,7 @@ export default function Review() {
         <ScrollView ref={stripRef} horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-1.5 py-0.5 px-1">
           {plies.map((p, i) => {
             const active = safePly === i + 1;
-            const num = i % 2 === 0 ? `${i / 2 + 1}.` : '';
+            const num = isSheet ? (gameMoveLabels[i] ?? '') : (i % 2 === 0 ? `${i / 2 + 1}.` : '');
             // Only flag the moves that cost something (inaccuracy/mistake/blunder) with a colored dot —
             // best/good stay neutral so the strip isn't a rainbow (a prior round felt over-coloured).
             const q = isYourGame ? gameReview?.quality[i] : undefined;
@@ -622,6 +636,15 @@ export default function Review() {
           <NavBtn icon="chevronRight" label="Next" onPress={() => goPly(safePly + 1)} disabled={safePly === plies.length} />
           <NavBtn icon="skipForward" label="End" onPress={() => goPly(plies.length)} disabled={safePly === plies.length} />
         </View>
+        {/* continue playing this game from its final position (rebuilds the move list in /play) */}
+        {isSheet && sheetPlies.length > 0 && (
+          <Pressable
+            onPress={() => router.push({ pathname: '/play', params: { fen: gameStart, moves: sheetPlies.map((p) => p.san).join(','), title } })}
+            className="h-11 mt-2 rounded-2xl flex-row items-center justify-center gap-1.5 bg-sage active:opacity-90">
+            <Icon name="play" size={16} color="#FFFFFF" />
+            <Text className="text-white text-[14px] font-semibold">{t('play.resume')}</Text>
+          </Pressable>
+        )}
       </View>
 
       {/* multi-PV — with ≥2 lines the rows stretch to fill the panel evenly (no empty gap); a lone

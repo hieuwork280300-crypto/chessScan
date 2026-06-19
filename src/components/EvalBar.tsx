@@ -8,10 +8,12 @@ interface Props {
   scoreMate?: number;
   height?: number;
   dark?: boolean;
+  flip?: boolean; // board flipped to Black's view → the bottom of the bar = Black's share
 }
 
-export function EvalBar({ cp, scoreMate, height = 320, dark }: Props) {
-  const pct = whiteShare(cp, scoreMate);
+export function EvalBar({ cp, scoreMate, height = 320, dark, flip }: Props) {
+  const white = whiteShare(cp, scoreMate);
+  const pct = flip ? 100 - white : white; // bottom of the bar tracks the side at the bottom of the board
   return (
     <View
       style={{

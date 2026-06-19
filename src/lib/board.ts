@@ -52,18 +52,22 @@ export function applyMove(pos: Position, m: Ply): Position {
 }
 
 // White's view: rank 8 top, a-file left. Returns center of a square in px.
-export function squareXY(sq: Square, sz: number): { x: number; y: number } {
+export function squareXY(sq: Square, sz: number, flip = false): { x: number; y: number } {
   const file = FILES.indexOf(sq[0] as (typeof FILES)[number]);
   const rank = parseInt(sq[1], 10);
   const s = sz / 8;
-  return { x: (file + 0.5) * s, y: (8 - rank + 0.5) * s };
+  const col = flip ? 7 - file : file;
+  const rowIx = flip ? rank - 1 : 8 - rank;
+  return { x: (col + 0.5) * s, y: (rowIx + 0.5) * s };
 }
 
-// White's view: top-left corner of a square in px (for absolutely-placed piece sprites).
-export function squareTopLeft(sq: Square, squareSize: number): { left: number; top: number } {
+// Top-left corner of a square in px (for absolutely-placed piece sprites). flip = Black's view.
+export function squareTopLeft(sq: Square, squareSize: number, flip = false): { left: number; top: number } {
   const file = FILES.indexOf(sq[0] as (typeof FILES)[number]);
   const rank = parseInt(sq[1], 10);
-  return { left: file * squareSize, top: (8 - rank) * squareSize };
+  const col = flip ? 7 - file : file;
+  const rowIx = flip ? rank - 1 : 8 - rank;
+  return { left: col * squareSize, top: rowIx * squareSize };
 }
 
 // Fold plies onto a starting position; returns array of length plies.length + 1.

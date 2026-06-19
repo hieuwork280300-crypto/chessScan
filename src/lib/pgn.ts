@@ -23,10 +23,23 @@ function pgnResult(r?: string): string {
   return r || '*';
 }
 
-export function formatMoveList(plies: Ply[], result: string): string {
+export function formatMoveList(plies: Ply[], result: string, startFen?: string): string {
+  // Number from the start FEN's full-move + side, so a game begun mid-game or on Black's move
+  // (the "play forward" feature) is written correctly (e.g. "10... Nf6 11. ...").
+  const parts = startFen ? startFen.split(' ') : [];
+  const startNo = parseInt(parts[5] || '1', 10) || 1;
+  const startWhite = parts[1] !== 'b';
   let out = '';
+  let mn = startNo;
   for (let i = 0; i < plies.length; i++) {
-    out += i % 2 === 0 ? `${i / 2 + 1}. ${plies[i].san} ` : `${plies[i].san} `;
+    const white = startWhite ? i % 2 === 0 : i % 2 === 1;
+    if (white) {
+      out += `${mn}. ${plies[i].san} `;
+    } else {
+      if (i === 0) out += `${mn}... `;
+      out += `${plies[i].san} `;
+      mn += 1;
+    }
   }
   return (out + result).trim();
 }
@@ -49,6 +62,6 @@ export function buildPGN(game: SavedGame): string {
     tags.push(`[SetUp "1"]`);
   }
   tags.push(`[Generator "Chess Scan App v1.0"]`);
-  const body = formatMoveList(game.plies || [], result);
+  const body = formatMoveList(game.plies || [], result, game.startFen);
   return tags.join('\n') + '\n\n' + body + '\n';
 }

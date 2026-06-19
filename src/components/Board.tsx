@@ -32,19 +32,23 @@ interface BoardProps {
   moveDots?: Square[] | null; // legal destinations of the selected piece — shown as dots / capture rings
   lastMove?: { from: Square; to: Square } | null;
   check?: Square | null; // king's square to glow red when in check (Lichess-style)
+  flip?: boolean; // render from Black's perspective (Black at the bottom)
   onSquarePress?: (sq: Square) => void;
   dark?: boolean;
 }
 
 export function Board({
-  position, size = 320, arrows, selected, highlight, moveDots, lastMove, check, onSquarePress, dark,
+  position, size = 320, arrows, selected, highlight, moveDots, lastMove, check, flip = false, onSquarePress, dark,
 }: BoardProps) {
   const s = size / 8;
   const rows = useMemo(() => {
     const out: { sq: Square; isLight: boolean; r: number; f: number }[][] = [];
-    for (let r = 8; r >= 1; r--) {
+    // White's view: rank 8 → 1 top-to-bottom, files a → h. Flipped (Black's view): reverse both.
+    const ranks = flip ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
+    const files = flip ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+    for (const r of ranks) {
       const row: { sq: Square; isLight: boolean; r: number; f: number }[] = [];
-      for (let f = 0; f < 8; f++) {
+      for (const f of files) {
         const sq = FILES[f] + r;
         // a1 (f=0,r=1) is a DARK square; h1 is light. Light ⇔ (file+rank) is EVEN.
         row.push({ sq, isLight: (f + r) % 2 === 0, r, f });
@@ -52,7 +56,7 @@ export function Board({
       out.push(row);
     }
     return out;
-  }, []);
+  }, [flip]);
 
   return (
     <View
@@ -63,7 +67,7 @@ export function Board({
       }}>
       {rows.map((row, ri) => (
         <View key={ri} style={{ flexDirection: 'row' }}>
-          {row.map(({ sq, isLight, r, f }) => {
+          {row.map(({ sq, isLight, r, f }, ci) => {
             const isSel = selected === sq;
             const isHl = highlight?.includes(sq);
             const isLast = lastMove && (lastMove.from === sq || lastMove.to === sq);
@@ -84,12 +88,13 @@ export function Board({
                     ? <View pointerEvents="none" style={{ position: 'absolute', left: s * 0.04, top: s * 0.04, width: s * 0.92, height: s * 0.92, borderRadius: s, borderWidth: s * 0.08, borderColor: C.sage, opacity: 0.85 }} />
                     : <View pointerEvents="none" style={{ position: 'absolute', left: s * 0.34, top: s * 0.34, width: s * 0.32, height: s * 0.32, borderRadius: s * 0.16, backgroundColor: C.sage, opacity: 0.6 }} />
                 )}
-                {f === 0 && (
+                {/* labels track the VISUAL left/bottom edges (ci/ri), so they stay correct when flipped */}
+                {ci === 0 && (
                   <Text style={{ position: 'absolute', top: 2, left: 3, fontSize: s * 0.2, fontWeight: '600', color: labelColor, opacity: 0.9 }}>
                     {r}
                   </Text>
                 )}
-                {r === 1 && (
+                {ri === 7 && (
                   <Text style={{ position: 'absolute', bottom: 1, right: 3, fontSize: s * 0.2, fontWeight: '600', color: labelColor, opacity: 0.9 }}>
                     {FILES[f]}
                   </Text>
@@ -99,18 +104,18 @@ export function Board({
           })}
         </View>
       ))}
-      <CheckGlow square={check ?? null} size={size} />
-      <PieceLayer position={position} squareSize={s} lastMove={lastMove} />
-      <ArrowLayer size={size} arrows={arrows} />
+      <CheckGlow square={check ?? null} size={size} flip={flip} />
+      <PieceLayer position={position} squareSize={s} lastMove={lastMove} flip={flip} />
+      <ArrowLayer size={size} arrows={arrows} flip={flip} />
     </View>
   );
 }
 
 // Red radial glow on the checked king's square — rendered UNDER the pieces so the king sits on top,
 // matching Lichess' "in check" indicator.
-function CheckGlow({ square, size }: { square: Square | null; size: number }) {
+function CheckGlow({ square, size, flip }: { square: Square | null; size: number; flip?: boolean }) {
   if (!square) return null;
-  const { x, y } = squareXY(square, size);
+  const { x, y } = squareXY(square, size, flip);
   const r = (size / 8) * 0.62;
   return (
     // Wrap the SVG in a pointerEvents="none" View — react-native-svg doesn't reliably honour
@@ -134,8 +139,8 @@ function CheckGlow({ square, size }: { square: Square | null; size: number }) {
 // renders on top of every square it crosses. pointerEvents stays off so taps fall
 // through to the square grid (which owns onSquarePress).
 function PieceLayer({
-  position, squareSize, lastMove,
-}: { position: Position; squareSize: number; lastMove?: { from: Square; to: Square } | null }) {
+  position, squareSize, lastMove, flip,
+}: { position: Position; squareSize: number; lastMove?: { from: Square; to: Square } | null; flip?: boolean }) {
   const moveKey = lastMove ? lastMove.from + lastMove.to : '';
   return (
     <View style={{ position: 'absolute', inset: 0 }} pointerEvents="none">
@@ -144,8 +149,8 @@ function PieceLayer({
           key={sq}
           piece={piece as PieceCode}
           size={squareSize}
-          dest={squareTopLeft(sq, squareSize)}
-          from={lastMove?.to === sq && lastMove ? squareTopLeft(lastMove.from, squareSize) : null}
+          dest={squareTopLeft(sq, squareSize, flip)}
+          from={lastMove?.to === sq && lastMove ? squareTopLeft(lastMove.from, squareSize, flip) : null}
           moveKey={moveKey}
         />
       ))}
@@ -201,7 +206,7 @@ function AnimatedPiece({
   );
 }
 
-function ArrowLayer({ size, arrows }: { size: number; arrows?: Arrow[] | null }) {
+function ArrowLayer({ size, arrows, flip }: { size: number; arrows?: Arrow[] | null; flip?: boolean }) {
   if (!arrows || !arrows.length) return null;
   return (
     // pointerEvents="none" on a wrapping View (NOT just on <Svg>, which iOS ignores) so this
@@ -209,8 +214,8 @@ function ArrowLayer({ size, arrows }: { size: number; arrows?: Arrow[] | null })
     <View style={{ position: 'absolute', left: 0, top: 0, width: size, height: size }} pointerEvents="none">
     <Svg width={size} height={size} pointerEvents="none">
       {arrows.map((a, i) => {
-        const from = squareXY(a.from, size);
-        const to = squareXY(a.to, size);
+        const from = squareXY(a.from, size, flip);
+        const to = squareXY(a.to, size, flip);
         const dx = to.x - from.x, dy = to.y - from.y;
         const len = Math.hypot(dx, dy) || 1;
         const ux = dx / len, uy = dy / len;

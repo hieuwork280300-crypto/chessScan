@@ -22,7 +22,7 @@ import { sharePGN } from '@/lib/share';
 import { playMoveSound } from '@/lib/sound';
 import { useEngine } from '@/lib/engine/EngineProvider';
 import { addGame, newGameId, shortDate } from '@/lib/games';
-import { STD_FEN } from '@/constants/chess';
+import { STARTING_FEN } from '@/constants/chess';
 import { C, ink, sub } from '@/constants/colors';
 import type { Color, Ply, Result, SavedGame, Square } from '@/types/chess';
 
@@ -59,15 +59,28 @@ const PROMO: { p: 'q' | 'r' | 'b' | 'n'; label: string }[] = [
 ];
 
 export default function Play() {
-  const params = useLocalSearchParams<{ fen?: string; title?: string }>();
-  const initialFen = params.fen && params.fen.split(' ').length >= 4 ? params.fen : STD_FEN;
+  const params = useLocalSearchParams<{ fen?: string; title?: string; moves?: string }>();
+  const initialFen = params.fen && params.fen.split(' ').length >= 4 ? params.fen : STARTING_FEN;
   const { t, dark, toast } = useApp();
   const insets = useSafeAreaInsets();
   const { analyze, stop } = useEngine();
 
-  const chessRef = useRef<Chess>(new Chess(initialFen));
-  const [fen, setFen] = useState(initialFen);
-  const [plies, setPlies] = useState<Ply[]>([]);
+  // Resume a saved game: replay the comma-separated SAN moves from the start FEN to rebuild the
+  // position + move list, so you continue from where you left off (and a re-save keeps every move).
+  const init = useMemo(() => {
+    let chess: Chess;
+    try { chess = new Chess(initialFen); } catch { chess = new Chess(); }
+    const ps: Ply[] = [];
+    for (const san of (params.moves ? params.moves.split(',') : []).filter(Boolean)) {
+      try { const mv = chess.move(san); if (!mv) break; ps.push(moveToPly(mv)); } catch { break; }
+    }
+    return { chess, plies: ps, fen: chess.fen() };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const chessRef = useRef<Chess>(init.chess);
+  const [fen, setFen] = useState(init.fen);
+  const [plies, setPlies] = useState<Ply[]>(init.plies);
   const [selected, setSelected] = useState<Square | null>(null);
   const [promo, setPromo] = useState<{ from: Square; to: Square } | null>(null);
 
@@ -243,9 +256,9 @@ export default function Play() {
       </View>
 
       <View className="flex-row items-center justify-center gap-2.5 px-3 pt-2">
-        <EvalBar cp={boardEval} height={BOARD} dark={dark} />
+        <EvalBar cp={boardEval} height={BOARD} dark={dark} flip={userColor === 'b'} />
         <View>
-          <Board position={pos} size={BOARD} arrows={(!gameOver && isUserTurn) ? arrows : null} dark={dark} lastMove={lastMove} check={checkSquare} selected={selected} moveDots={dests} onSquarePress={onSquare} />
+          <Board position={pos} size={BOARD} arrows={(!gameOver && isUserTurn) ? arrows : null} dark={dark} lastMove={lastMove} check={checkSquare} selected={selected} moveDots={dests} flip={userColor === 'b'} onSquarePress={onSquare} />
           {promo && (
             <View className="absolute inset-0 items-center justify-center" style={{ backgroundColor: 'rgba(8,9,11,0.55)' }}>
               <View className="flex-row gap-2 bg-card dark:bg-card-d rounded-2xl px-3 py-3 border border-line dark:border-line-d">
