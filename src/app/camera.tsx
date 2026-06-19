@@ -7,6 +7,8 @@ import { ActivityIndicator, Alert, Linking, Pressable, Text, View } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
+import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { Icon } from '@/components/Icon';
@@ -16,6 +18,32 @@ import { clearScan } from '@/lib/scanStore';
 import type { ScanStage } from '@/lib/recognition';
 import { useApp } from '@/lib/AppContext';
 import { C } from '@/constants/colors';
+
+// Cap the captured/picked image to a sane longest-side BEFORE it reaches the crop screen. A raw
+// 12MP capture (≈4000px) decodes to a ~48MB bitmap; the crop screen mounts it (backdrop + loupe)
+// and the warp re-decodes it — a repeated memory spike that OOM-crashes low-RAM devices. Sheets
+// keep more pixels (handwriting OCR), boards need less (the warp downsamples to 1600 anyway).
+// On any failure we fall back to the original uri so a downscale hiccup never blocks a scan.
+async function prepareForCrop(uri: string, w?: number, h?: number, isSheet?: boolean) {
+  const max = isSheet ? 2400 : 2000;
+  const longest = Math.max(w ?? 0, h ?? 0);
+  if (!longest || longest <= max) return { uri, width: w, height: h };
+  try {
+    const landscape = (w ?? 0) >= (h ?? 0);
+    const out = await ImageManipulator.manipulateAsync(
+      uri,
+      [{ resize: landscape ? { width: max } : { height: max } }],
+      { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG },
+    );
+    // The full-res original (a ~12MP capture) is no longer referenced once we have the downscaled
+    // copy — drop it so originals don't accumulate in the cache across scans. Best-effort, and only
+    // for our own cache files (never a gallery asset reference).
+    if (uri.startsWith('file:')) FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+    return { uri: out.uri, width: out.width, height: out.height };
+  } catch {
+    return { uri, width: w, height: h };
+  }
+}
 
 function CornerFrame() {
   const corner = 'absolute w-7 h-7 border-white/90';
@@ -63,10 +91,11 @@ export default function Camera() {
     } catch (e) {
       clearScan();
       setBusy(false);
+      console.warn('[scan] recognition failed:', String(e)); // surfaces the real cause in the Xcode/Metro console
       const quota = /429|quota|exhausted/i.test(String(e));
       Alert.alert(
         quota ? t('cam.quotaTitle') : t('cam.errTitle'),
-        quota ? t('cam.quotaBody') : t('cam.errBody'),
+        quota ? t('cam.quotaBody') : t(isSheet ? 'cam.errSheetBody' : 'cam.errBody'),
         [{ text: 'OK' }],
       );
     }
@@ -77,7 +106,10 @@ export default function Camera() {
     setBusy(true);
     try {
       const photo = await cameraRef.current?.takePictureAsync({ quality: 1 });
-      if (photo?.uri) toCrop(photo.uri, photo.width, photo.height);
+      if (photo?.uri) {
+        const sized = await prepareForCrop(photo.uri, photo.width, photo.height, isSheet);
+        toCrop(sized.uri, sized.width, sized.height);
+      }
     } finally {
       setBusy(false);
     }
@@ -90,10 +122,17 @@ export default function Camera() {
     const a = res.assets[0];
     if (!a?.uri) return;
     // No camera maker in EXIF → a screenshot / downloaded diagram (flat 2D): skip crop+warp.
-    // (Live recording always crops a real board, so the screenshot fast-path is off there.)
-    const isScreenshot = !isLive && !(a.exif?.Make || a.exif?.LensMake);
-    if (isScreenshot) recognizeDirect(a.uri);
-    else toCrop(a.uri, a.width, a.height);
+    // Position only: a clean digital board diagram needs no cropping. NOT for score sheets — those are
+    // always photos of paper (EXIF can be stripped by sharing/editing), so they must go through crop
+    // to frame the sheet, or the OCR reads a tiny/skewed sheet and fails. Live always crops a board.
+    const isScreenshot = !isLive && !isSheet && !(a.exif?.Make || a.exif?.LensMake);
+    if (isScreenshot) {
+      // Screenshots skip crop; recognition resizes them itself, so no pre-cap needed here.
+      recognizeDirect(a.uri);
+    } else {
+      const sized = await prepareForCrop(a.uri, a.width, a.height, isSheet);
+      toCrop(sized.uri, sized.width, sized.height);
+    }
   }
 
   // permission states

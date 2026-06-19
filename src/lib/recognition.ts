@@ -151,16 +151,19 @@ function getImageSize(uri: string): Promise<{ width: number; height: number }> {
   });
 }
 
-async function toBase64(uri: string, maxWidth = 1280): Promise<string> {
+async function toBase64(uri: string, maxWidth = 1280, quality = 0.92): Promise<string> {
   // Score sheets pack ~40 moves of small handwriting into 4 columns — they need a much higher
   // resolution than a board (8×8) to stay legible. Caller passes a larger maxWidth for sheets.
+  // `quality` (JPEG compression) is the other lever: a lower value shrinks the base64 STRING, which
+  // is what fragments the Hermes JS heap on iOS (→ the SIGABRT/OOM crash) — so sheets trade a touch
+  // of quality for a much smaller string.
   const { width } = await getImageSize(uri);
   const actions: ImageManipulator.Action[] =
     width > maxWidth ? [{ resize: { width: maxWidth } }] : [];
   const out = await ImageManipulator.manipulateAsync(
     uri,
     actions,
-    { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG, base64: true },
+    { compress: quality, format: ImageManipulator.SaveFormat.JPEG, base64: true },
   );
   return out.base64 ?? '';
 }
@@ -427,12 +430,14 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
   // Reuse the de-warp's JPEG when the crop screen already produced one — re-encoding it here would
   // be a second lossy JPEG pass over the exact pixels the model needs. Fall back to encoding the raw
   // image only for the non-warp paths (screenshots, "whole image").
-  const base64 = preEncoded || (await toBase64(imageUri, 1600));
+  let base64 = preEncoded || (await toBase64(imageUri, 1600));
   onStage?.('read');
 
   // Tier 1 — one fast Gemini 3 Flash read. Most scans stop here (~6s, cheap).
   const reads: PositionResponse[] = [];
+  const __t0 = Date.now(); // TEMP DIAG (remove after #5 decision)
   const first = await callGemini(MODEL_POSITION, POSITION_PROMPT, base64, 0, POSITION_THINKING_BUDGET).catch(() => null);
+  const __tier1Ms = Date.now() - __t0; // TEMP DIAG
   if (first) reads.push(first as PositionResponse);
 
   let candidates = buildCandidates(reads);
@@ -440,18 +445,41 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
   const t1Conf = typeof t1?.read.confidence === 'number' ? t1.read.confidence : 0;
   const t1Weak = !t1 || t1.quality.whiteKings !== 1 || t1.quality.blackKings !== 1
     || t1.quality.pieceCount > 32 || t1Conf < 0.72;
+  // TEMP DIAG — which escalation trigger fired + tier-1 timing (remove after #5 decision)
+  if (__DEV__) console.log('[SCAN-DIAG] tier1', JSON.stringify({
+    tier1Ms: __tier1Ms,
+    reportedConfidence: t1?.read.confidence ?? null,
+    whiteKings: t1?.quality.whiteKings ?? null,
+    blackKings: t1?.quality.blackKings ?? null,
+    pieceCount: t1?.quality.pieceCount ?? null,
+    weak: t1Weak,
+    triggers: {
+      noRead: !t1,
+      kingCount: !!t1 && (t1.quality.whiteKings !== 1 || t1.quality.blackKings !== 1),
+      pieceCount: !!t1 && t1.quality.pieceCount > 32,
+      lowConfidence: t1Conf < 0.72,
+    },
+  }));
 
   // Tier 2 — escalate ONLY when the first read looks shaky: ONE more Flash read to cross-check and
   // surface disagreements. (We deliberately do NOT call Gemini 3 Pro here: on hard real-board photos
   // it rarely fixed the read but cost ~5× — burning money for no gain. Flash + the manual editor is
   // the better trade-off.)
   if (t1Weak) {
+    const __tEsc = Date.now(); // TEMP DIAG
     const settled = await Promise.allSettled(
       ESCALATE_TEMPS.map((temp) => callGemini(MODEL_POSITION, POSITION_PROMPT, base64, temp, POSITION_THINKING_BUDGET)),
     );
     for (const s of settled) if (s.status === 'fulfilled') reads.push(s.value as PositionResponse);
     candidates = buildCandidates(reads);
+    // TEMP DIAG — escalation cost (the sequential 2nd call) + reads collected (remove after #5 decision)
+    if (__DEV__) console.log('[SCAN-DIAG] escalation', JSON.stringify({ escalationMs: Date.now() - __tEsc, totalReads: reads.length }));
   }
+
+  // The image is done with — drop the multi-MB base64 string NOW (before the vote/consensus/FEN
+  // tail) so it isn't pinned in the Hermes JS heap alongside downstream allocations. Large base64
+  // strings churning in the old gen are what fragments the heap → the Hermes OOM (SIGABRT) crash.
+  base64 = '';
 
   if (!candidates.length) throw new Error('Gemini: all reads failed');
 
@@ -490,6 +518,16 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
   }
   if (!kingsOk) confidence = Math.min(confidence, 0.2);
 
+  // TEMP DIAG — total recognition wall-time + final confidence/orientation (remove after #5 decision)
+  if (__DEV__) console.log('[SCAN-DIAG] result', JSON.stringify({
+    totalMs: Date.now() - __t0,
+    reads: candidates.length,
+    escalated: reads.length > 1,
+    finalConfidence: confidence,
+    orientation: typeof best.read.orientation === 'string' ? best.read.orientation : null,
+    uncertainCount: uncertain.length,
+  }));
+
   return {
     fen: gridToFen(chosenBoard, turn),
     confidence,
@@ -510,12 +548,19 @@ export async function recognizeScoreSheet(imageUri?: string, onStage?: (s: ScanS
   }
   onStage?.('prepare');
   // Reuse the de-warp's JPEG when present (skips a second lossy encode); else encode the raw image.
-  const base64 = preEncoded || (await toBase64(imageUri, 2400)); // sheets need high res for small handwriting
+  // 2000px @ q0.88 keeps small handwriting legible for Gemini 3 while capping the base64 string at
+  // ~3.5MB (down from ~6MB at 2400/q0.92) — the largest single JS-heap allocation, and the main
+  // driver of the Hermes old-gen fragmentation that crashes the app on iOS.
+  let base64 = preEncoded || (await toBase64(imageUri, 2000, 0.88));
   onStage?.('read');
   const x = (await callGemini(MODEL_SHEET, SHEET_PROMPT, base64, 0, SHEET_THINKING_BUDGET)) as {
     moves?: SheetMove[]; result?: string; uncertainMoves?: number[]; confidence?: number;
     whiteName?: string; blackName?: string; event?: string; date?: string; round?: string;
   };
+  // Sheets encode at 2400px → a ~3-6MB base64 string, the largest single JS-heap allocation in the
+  // app. Drop it the moment the read returns so it isn't pinned through parsing/validation — a key
+  // mitigation for the Hermes old-gen fragmentation that aborts the app (SIGABRT) on iOS.
+  base64 = '';
   if (!x || !Array.isArray(x.moves)) throw new Error('Gemini: bad sheet shape');
   const clean = (s?: string) => (typeof s === 'string' && s.trim() ? s.trim() : undefined);
   return {

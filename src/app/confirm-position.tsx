@@ -70,18 +70,6 @@ function mirror(p: Position): Position {
   return out;
 }
 
-// A board photographed from Black's side reads upside-down: White's king lands on Black's side and
-// vice-versa. That's a *legal* FEN, so the engine "analyzes" it literally and returns nonsense
-// (pawns one step from promoting → g8=Q/g1=Q). Detect that strong signal and auto-rotate on load.
-function looksFlipped(p: Position): boolean {
-  let wkRank = 0, bkRank = 0;
-  for (const [sq, pc] of Object.entries(p)) {
-    if (pc === 'wK') wkRank = parseInt(sq[1], 10);
-    if (pc === 'bK') bkRank = parseInt(sq[1], 10);
-  }
-  return wkRank >= 7 && bkRank > 0 && bkRank <= 2;
-}
-
 export default function ConfirmPosition() {
   const { dark, t } = useApp();
   const insets = useSafeAreaInsets();
@@ -89,7 +77,12 @@ export default function ConfirmPosition() {
   // upside-down — so the user lands on a right-side-up board instead of analyzing nonsense.
   const init = useMemo(() => {
     const raw = fenToPos(initialFen());
-    const flipped = looksFlipped(raw);
+    // Auto-rotate ONLY on the model's read of which colour faced the camera — NEVER inferred from
+    // piece positions. (The old king-rank heuristic wrongly flipped CORRECT boards where White's
+    // king had legitimately advanced to rank 7-8 in an attack/endgame.) 'black-bottom' = Black faced
+    // the camera ⇒ the board came in upside-down ⇒ rotate 180°. 'white-bottom'/'uncertain'/absent ⇒
+    // don't rotate (the orientation hint banner below nudges the user to Flip if it still looks off).
+    const flipped = getScan()?.orientation === 'black-bottom';
     const sus = getScan()?.uncertainSquares ?? [];
     return {
       pos: flipped ? rotate180(raw) : raw,

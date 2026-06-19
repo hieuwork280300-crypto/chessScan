@@ -189,11 +189,12 @@ export default function Crop() {
     } catch (e) {
       clearScan();
       setBusy(false);
+      console.warn('[scan] recognition failed:', String(e)); // surfaces the real cause in the Xcode/Metro console
       const quota = /429|quota|exhausted/i.test(String(e));
       const liveMiss = isLive && /move not recognized/.test(String(e));
       Alert.alert(
         quota ? t('cam.quotaTitle') : liveMiss ? t('live.missTitle') : t('cam.errTitle'),
-        quota ? t('cam.quotaBody') : liveMiss ? t('live.missBody') : t('cam.errBody'),
+        quota ? t('cam.quotaBody') : liveMiss ? t('live.missBody') : t(isSheet ? 'cam.errSheetBody' : 'cam.errBody'),
         [{ text: 'OK' }],
       );
     }
@@ -234,7 +235,7 @@ export default function Crop() {
       }
     } catch {
       setBusy(false);
-      Alert.alert(t('cam.errTitle'), t('cam.errBody'), [{ text: 'OK' }]);
+      Alert.alert(t('cam.errTitle'), t(isSheet ? 'cam.errSheetBody' : 'cam.errBody'), [{ text: 'OK' }]);
       return;
     }
 
@@ -273,7 +274,7 @@ export default function Crop() {
         <Pressable onPress={() => router.back()} className="w-11 h-11 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}>
           <Icon name="x" size={20} color="#fff" />
         </Pressable>
-        <Text className="text-white text-[15px] font-semibold">{t('crop.title')}</Text>
+        <Text className="text-white text-[15px] font-semibold">{t(isSheet ? 'crop.titleSheet' : 'crop.title')}</Text>
         <Pressable onPress={() => { if (!busy) recognize(uri); }} hitSlop={8} className="h-11 px-2 items-center justify-center">
           <Text className="text-sage text-[14px] font-semibold">{t('crop.whole')}</Text>
         </Pressable>
@@ -314,7 +315,7 @@ export default function Crop() {
       </View>
 
       <View className="px-6 pt-2">
-        <Text className="text-center text-white/60 text-[12.5px] mb-2">{t('crop.hint')}</Text>
+        <Text className="text-center text-white/60 text-[12.5px] mb-2">{t(isSheet ? 'crop.hintSheet' : 'crop.hint')}</Text>
         <PrimaryButton onPress={analyze} icon="search">{t('crop.analyze')}</PrimaryButton>
       </View>
 

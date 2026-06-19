@@ -186,6 +186,17 @@ window.__warp = function(req) {
       post({ id: req.id, base64: base64, sharpness: focus });
     } catch (error) {
       post({ id: req.id, error: String(error && error.message || error) });
+    } finally {
+      // Free the large canvas backing stores on EVERY path (≈10MB each at ~1600²). The success
+      // path already zeroed them above; this also covers an error thrown mid-warp, which would
+      // otherwise leave both bitmaps allocated in the WebView heap until GC — an OOM risk that
+      // compounds across retries and repeat scans on low-RAM devices.
+      try {
+        var sc = document.getElementById('src');
+        var dc = document.getElementById('dst');
+        if (sc) { sc.width = sc.height = 0; }
+        if (dc) { dc.width = dc.height = 0; }
+      } catch (e) {}
     }
   };
   img.onerror = function() {
@@ -254,6 +265,9 @@ export const PerspectiveWarp = forwardRef<PerspectiveWarpHandle>(
           },
         );
         if (!prepared.base64) throw new Error('Could not prepare image');
+        // The resized source file was only needed for its base64 (used below); drop the on-disk
+        // copy so these ~1600px temps don't pile up in the cache across scans. Best-effort.
+        FileSystem.deleteAsync(prepared.uri, { idempotent: true }).catch(() => {});
 
         const id = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
         const payload = {
