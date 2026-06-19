@@ -46,6 +46,20 @@ function cacheSet<V>(map: Map<string, V>, key: string, value: V) {
   map.set(key, value);
 }
 
+// Eval of a terminal position WITHOUT calling the engine. A checkmate/stalemate has no legal move, so
+// Stockfish prints no scored PV and a `go depth` search just hangs to its ~15s timeout — which made a
+// whole-game review of a game ending in mate stall ~15s on the final ply (and mis-grade the mating
+// move as a blunder, since its eval came back 0). Return the known eval directly: a mate is decisive
+// (white-perspective ±10000, the side TO MOVE being the loser), any other game-over is a draw (0).
+// null ⇒ the position has legal moves ⇒ search it normally.
+function terminalEval(fen: string): number | null {
+  let c: Chess;
+  try { c = new Chess(fen); } catch { return null; }
+  if (!c.isGameOver()) return null;
+  if (c.isCheckmate()) return c.turn() === 'w' ? -10000 : 10000;
+  return 0; // stalemate / insufficient material / other draw
+}
+
 function PVRow({ line, selected, badge, onSelect }: {
   line: MultiPVLine; selected: boolean; badge: 'best' | 'yourgame' | null; onSelect: () => void;
 }) {
@@ -300,13 +314,21 @@ export default function Review() {
       const cps: number[] = [];
       for (let p = 0; p <= sheetPlies.length; p++) {
         if (cancelled) { reviewingRef.current = false; return; }
-        try {
-          // depth 11: native NNUE is strong enough to grade accurately here (no false blunders), and a
-          // whole-game review is N sequential searches — a shallower-but-still-accurate depth keeps the
-          // total wait down. (Position scan is a SINGLE search, so it can afford more depth.)
-          const r = await analyze(fenAtPly(sheetPlies, p, gameStart), { multipv: 1, depth: 11, noCloud: true });
-          cps.push(r.lines[0]?.evalCp ?? 0);
-        } catch { cps.push(0); }
+        const fen = fenAtPly(sheetPlies, p, gameStart);
+        const term = terminalEval(fen);
+        if (term !== null) {
+          // Checkmate/stalemate: skip the engine (it would hang ~15s on a position with no PV) and use
+          // the known eval. This is the final ply of a decisive game — the common ~15s "stuck" case.
+          cps.push(term);
+        } else {
+          try {
+            // depth 11: native NNUE is strong enough to grade accurately here (no false blunders), and a
+            // whole-game review is N sequential searches — a shallower-but-still-accurate depth keeps the
+            // total wait down. (Position scan is a SINGLE search, so it can afford more depth.)
+            const r = await analyze(fen, { multipv: 1, depth: 11, noCloud: true });
+            cps.push(r.lines[0]?.evalCp ?? 0);
+          } catch { cps.push(0); }
+        }
         if (cancelled) { reviewingRef.current = false; return; }
         setReviewPct(Math.round((p / sheetPlies.length) * 100));
         // Stream grades + eval bar in AS they compute (every couple plies) instead of all at the end,
@@ -490,6 +512,11 @@ export default function Review() {
     if (router.canDismiss()) router.dismissAll();
     router.push({ pathname: '/camera', params: { mode: scanMode } });
   }
+  // Collapse the whole scan pipeline back to Home (Back only steps one screen at a time).
+  function goHome() {
+    if (router.canDismiss()) router.dismissAll();
+    else router.replace('/home');
+  }
 
   return (
     <Screen edges={{ top: true, bottom: false }}>
@@ -511,6 +538,7 @@ export default function Review() {
         <Pressable onPress={openLichess} hitSlop={8} accessibilityLabel={t('gameReview.openLichess')} className="w-9 h-9 items-center justify-center rounded-full active:bg-black/5 dark:active:bg-white/10">
           <Icon name="externalLink" size={19} color={C.sage} />
         </Pressable>
+        <IconButton name="home" label={t('common.home')} onPress={goHome} />
         <SettingsButton />
       </View>
 
