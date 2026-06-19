@@ -201,6 +201,11 @@ export default function ConfirmPosition() {
     }
     const fen = posToFen(pos, turn);
     patchScan({ mode: 'position', fen });
+    // Collapse the capture funnel (camera → crop → confirm) so the review result sits directly on
+    // Home — Back from review then returns Home, not back through the capture steps. Re-editing the
+    // position uses the explicit Edit button in review, so this loses nothing. Matches the saved-game
+    // flow, which already opens review straight on Home.
+    if (router.canDismiss()) router.dismissAll();
     router.push({ pathname: '/review', params: { mode: 'position', fen } });
   }
 
@@ -234,16 +239,12 @@ export default function ConfirmPosition() {
         </View>
 
         <View className="items-center mt-3">
-          {/* row 1 — orientation fixes (the scan can come in rotated/mirrored) */}
+          {/* one clean row — just the orientation fixes (the scan can come in rotated/mirrored).
+              Editing tools (erase/clear/start pos) live with the piece tray below. */}
           <View className="flex-row items-center justify-center" style={{ gap: 8 }}>
             <CtrlBtn icon="rotate" label={t('cpos.flip')} onPress={flip} />
             <CtrlBtn icon="mirror" label={t('cpos.mirror')} onPress={mirrorLR} />
             <CtrlBtn icon="rotate" label={t('cpos.rotate90')} onPress={turn90} />
-          </View>
-          {/* row 2 — board resets */}
-          <View className="flex-row items-center justify-center mt-2" style={{ gap: 8 }}>
-            <CtrlBtn icon="retry" iconSize={13} label={t('cpos.reset')} onPress={resetStart} />
-            <CtrlBtn icon="trash" iconSize={13} label={t('cpos.clear')} onPress={clearBoard} />
           </View>
           {autoFlipped ? (
             <Text className="text-[12px] text-amber mt-1.5 text-center px-4">{t('cpos.autoFlipped')}</Text>
@@ -303,13 +304,19 @@ export default function ConfirmPosition() {
             <PieceCell key={pc} pc={pc} active={brush === pc} onPress={() => setBrush((b) => (b === pc ? null : pc))} />
           ))}
         </View>
-        <View className="flex-row justify-end mb-3">
-          <Pressable
-            onPress={() => setBrush((b) => (b === 'erase' ? null : 'erase'))}
-            className={'flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border ' +
-              (brush === 'erase' ? 'bg-sage/15 border-sage' : 'bg-card dark:bg-card-d border-line dark:border-line-d')}>
-            <Icon name="eraser" size={16} color={brush === 'erase' ? C.sage : C.sub} />
-            <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.erase')}</Text>
+        {/* editing tools, grouped as one tidy line: erase (toggle), clear all, reset to start */}
+        <View className="flex-row items-center justify-center mb-3" style={{ gap: 20 }}>
+          <Pressable onPress={() => setBrush((b) => (b === 'erase' ? null : 'erase'))} className="flex-row items-center gap-1.5 active:opacity-70">
+            <Icon name="eraser" size={15} color={brush === 'erase' ? C.sage : C.sub} />
+            <Text className="text-[13px] font-medium" style={{ color: brush === 'erase' ? C.sage : C.sub }}>{t('cpos.erase')}</Text>
+          </Pressable>
+          <Pressable onPress={clearBoard} className="flex-row items-center gap-1.5 active:opacity-70">
+            <Icon name="trash" size={14} color={C.sub} />
+            <Text className="text-[13px] font-medium" style={{ color: C.sub }}>{t('cpos.clear')}</Text>
+          </Pressable>
+          <Pressable onPress={resetStart} className="flex-row items-center gap-1.5 active:opacity-70">
+            <Icon name="retry" size={13} color={C.sub} />
+            <Text className="text-[13px] font-medium" style={{ color: C.sub }}>{t('cpos.reset')}</Text>
           </Pressable>
         </View>
         <PrimaryButton onPress={analyze} icon="search">{t('cpos.analyze')}</PrimaryButton>

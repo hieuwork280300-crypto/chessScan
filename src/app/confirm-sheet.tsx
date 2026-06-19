@@ -204,6 +204,8 @@ export default function ConfirmSheet() {
   // review everything up to it instead of being blocked on the whole game.
   function startReview() {
     patchScan({ plies, cells });
+    // NOT collapsing the funnel here (unlike the position flow): sheet review has no explicit Edit
+    // button, so Back → confirm-sheet is the only way to fix a misread move. Keep that path.
     router.push({ pathname: '/review', params: { mode: 'sheet' } });
   }
   // Multi-page: persist the current (possibly edited) moves, then scan another page that gets
