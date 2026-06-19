@@ -130,10 +130,13 @@ function ensureStarted(): void {
   native.stockfishLoop();
   send('uci');
   // Stockfish defaults to Threads=1 / Hash=16MB — single-core and a tiny TT. On mobile (4+ cores,
-  // NNUE) this leaves most of the speed on the table. Bump both ONCE at startup; values are
-  // conservative so even a low-core device / emulator doesn't oversubscribe.
+  // NNUE) the thread bump is most of the speed-up. Set both ONCE at startup; values are conservative
+  // so even a low-core device / emulator doesn't oversubscribe. Hash is 32MB on purpose: our searches
+  // are short and shallow (depth 11-13, sub-second) and `ucinewgame` clears the TT before every one,
+  // so a bigger table never fills — 32MB matches the workload while keeping the native RAM footprint
+  // (and per-search TT clear) light, which eases overall process memory pressure on older phones.
   send('setoption name Threads value ' + NATIVE_THREADS);
-  send('setoption name Hash value 64');
+  send('setoption name Hash value 32');
   send('isready');
 }
 
