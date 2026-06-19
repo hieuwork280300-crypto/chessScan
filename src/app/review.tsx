@@ -17,10 +17,9 @@ import { useApp } from '@/lib/AppContext';
 import { Chess } from 'chess.js';
 import { computeLinePositions, fmtCp, fenToPos, posToFen, whiteShare } from '@/lib/board';
 import { GAME_PLIES } from '@/lib/mockData';
-import { sharePGN, copyText } from '@/lib/share';
+import { sharePGN } from '@/lib/share';
 import { playMoveSound } from '@/lib/sound';
 import { openInLichess } from '@/lib/lichess';
-import { buildPGN } from '@/lib/pgn';
 import { useEngine } from '@/lib/engine/EngineProvider';
 import { isNativeEngineAvailable } from '@/lib/engine/native';
 import { reviewGame, type GameReview, type MoveQuality } from '@/lib/gameReview';
@@ -116,10 +115,10 @@ function ActionBtn({ icon, label, onPress }: { icon: IconName; label: string; on
 // Score-sheet move-analysis panel (native-graded). The selected move's grade and, for a flagged move,
 // the engine's better moves — TAP one to preview it on the board. Summary + key moments live in a
 // separate card above the move strip. Falls back to a hint when the move was fine.
-function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, moverColor, betterMoves, previewIdx, onPreview, onLichess }: {
+function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, moverColor, betterMoves, previewIdx, onPreview }: {
   review: GameReview | null; reviewPct: number; isBad: boolean; quality: MoveQuality | undefined;
   playedSan: string; moverColor: 'w' | 'b'; betterMoves: MultiPVLine[] | null;
-  previewIdx: number | null; onPreview: (i: number | null) => void; onLichess: () => void;
+  previewIdx: number | null; onPreview: (i: number | null) => void;
 }) {
   const { t } = useApp();
   if (!review) {
@@ -145,7 +144,6 @@ function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, moverCo
             <Text className="text-[13px] text-sub dark:text-sub-d">
               {t('gameReview.youPlayed')} <Text className="font-bold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{playedSan}</Text>
             </Text>
-            <Pressable onPress={onLichess} hitSlop={6} className="ml-auto active:opacity-70"><Icon name="externalLink" size={15} color={C.sage} /></Pressable>
           </View>
           <Text className="text-[11px] font-semibold text-sub dark:text-sub-d mt-2.5 mb-1 uppercase" style={{ letterSpacing: 0.5 }}>{t('gameReview.betterMoves')}</Text>
           {betterMoves ? betterMoves.slice(0, 2).map((l, i) => {
@@ -177,7 +175,6 @@ function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, moverCo
           <Text className="flex-1 text-[12.5px] text-sub dark:text-sub-d">
             {quality === 'best' || quality === 'good' ? t('gameReview.bestMovePlayed') : t('gameReview.gradeHint')}
           </Text>
-          <Pressable onPress={onLichess} hitSlop={6} className="active:opacity-70"><Icon name="externalLink" size={15} color={C.sage} /></Pressable>
         </View>
       )}
     </View>
@@ -495,17 +492,6 @@ export default function Review() {
     const ok = await sharePGN(buildGame(meta), isSheet ? 'chess-scan-game.pgn' : 'chess-scan-position.pgn');
     toast(ok ? t('gameReview.exported') : t('gameReview.exportFailed'));
   }
-  async function share() {
-    // Sheet → copy the game PGN (paste into Lichess); position → copy the FEN. The old sheet path
-    // copied the title string, which was useless for sharing an actual game.
-    if (isSheet) {
-      await copyText(buildPGN(buildGame(meta)));
-      toast(t('gameReview.pgnCopiedLichess'));
-    } else {
-      await copyText(posFen);
-      toast(t('gameReview.fenCopied'));
-    }
-  }
   async function openLichess() {
     // Sheet → the Import API takes a moment; let the user know the tap registered.
     if (isSheet) toast(t('gameReview.openingLichess'));
@@ -538,9 +524,6 @@ export default function Review() {
             <Icon name="pencil" size={12} color={sub(dark)} />
           </Pressable>
         )}
-        <Pressable onPress={openLichess} hitSlop={8} accessibilityLabel={t('gameReview.openLichess')} className="w-9 h-9 items-center justify-center rounded-full active:bg-black/5 dark:active:bg-white/10">
-          <Icon name="externalLink" size={19} color={C.sage} />
-        </Pressable>
         <SettingsButton />
       </View>
 
@@ -693,7 +676,7 @@ export default function Review() {
               playedSan={safePly > 0 ? plies[safePly - 1]?.san ?? '' : ''}
               moverColor={(safePly - 1) % 2 === 0 ? baseTurn : (baseTurn === 'w' ? 'b' : 'w')}
               betterMoves={betterMoves}
-              previewIdx={previewIdx} onPreview={setPreviewIdx} onLichess={openLichess}
+              previewIdx={previewIdx} onPreview={setPreviewIdx}
             />
           ) : (
             <Pressable onPress={openLichess} className="rounded-[12px] border border-line dark:border-line-d bg-card dark:bg-card-d px-4 py-4 flex-row items-center gap-3 active:opacity-80">
@@ -722,7 +705,7 @@ export default function Review() {
           <>
             <ActionBtn icon="scan" label={t('gameReview.newScan')} onPress={() => newScan('sheet')} />
             <ActionBtn icon="bookmark" label={t('gameReview.save')} onPress={() => setShowSave(true)} />
-            <ActionBtn icon="share" label={t('gameReview.share')} onPress={share} />
+            <ActionBtn icon="externalLink" label={t('gameReview.lichess')} onPress={openLichess} />
             <ActionBtn icon="fileDown" label={t('gameReview.exportPgn')} onPress={exportPgn} />
           </>
         ) : (
@@ -730,7 +713,7 @@ export default function Review() {
             <ActionBtn icon="scan" label={t('gameReview.newScan')} onPress={() => newScan('board')} />
             <ActionBtn icon="pencil" label={t('gameReview.edit')} onPress={() => router.push('/confirm-position')} />
             <ActionBtn icon="bookmark" label={t('gameReview.save')} onPress={() => setShowSave(true)} />
-            <ActionBtn icon="share" label={t('gameReview.share')} onPress={share} />
+            <ActionBtn icon="externalLink" label={t('gameReview.lichess')} onPress={openLichess} />
           </>
         )}
       </View>
