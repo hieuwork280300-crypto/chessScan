@@ -1,0 +1,206 @@
+diff --git a/node_modules/@loloof64/react-native-stockfish/ReactNativeStockfish.podspec b/node_modules/@loloof64/react-native-stockfish/ReactNativeStockfish.podspec
+index 4e1069c..7ce112f 100644
+--- a/node_modules/@loloof64/react-native-stockfish/ReactNativeStockfish.podspec
++++ b/node_modules/@loloof64/react-native-stockfish/ReactNativeStockfish.podspec
+@@ -20,6 +20,11 @@ Pod::Spec.new do |s|
+   s.pod_target_xcconfig = {
+     'CLANG_CXX_LANGUAGE_STANDARD' => 'c++17',
+     'CLANG_CXX_LIBRARY' => 'libc++',
++    # Force optimization + NDEBUG for THIS pod (scoped, doesn't touch RN core) even in Debug builds.
++    # Stockfish is unusably slow when its asserts are live and unoptimized; this keeps the engine
++    # fast in dev builds too. Release already does this; here we extend it to every config.
++    'GCC_OPTIMIZATION_LEVEL' => '3',
++    'GCC_PREPROCESSOR_DEFINITIONS' => 'NDEBUG=1 $(inherited)',
+   }
+ 
+   # Use install_modules_dependencies helper to install the dependencies if React Native version >=0.71.0.
+diff --git a/node_modules/@loloof64/react-native-stockfish/android/build.gradle b/node_modules/@loloof64/react-native-stockfish/android/build.gradle
+index a56cdfa..f866643 100644
+--- a/node_modules/@loloof64/react-native-stockfish/android/build.gradle
++++ b/node_modules/@loloof64/react-native-stockfish/android/build.gradle
+@@ -41,7 +41,7 @@ android {
+ 
+     externalNativeBuild {
+       cmake {
+-        cppFlags "-O2 -frtti -fexceptions -Wall -fstack-protector-all"
++        cppFlags "-O3 -DNDEBUG -frtti -fexceptions -Wall"
+         abiFilters (*reactNativeArchitectures())
+       }
+     }
+diff --git a/node_modules/@loloof64/react-native-stockfish/android/src/main/java/com/loloof64/reactnativestockfish/ReactNativeStockfishModule.kt b/node_modules/@loloof64/react-native-stockfish/android/src/main/java/com/loloof64/reactnativestockfish/ReactNativeStockfishModule.kt
+index 3388c19..f818ec7 100644
+--- a/node_modules/@loloof64/react-native-stockfish/android/src/main/java/com/loloof64/reactnativestockfish/ReactNativeStockfishModule.kt
++++ b/node_modules/@loloof64/react-native-stockfish/android/src/main/java/com/loloof64/reactnativestockfish/ReactNativeStockfishModule.kt
+@@ -10,9 +10,22 @@ import kotlinx.coroutines.*
+ class ReactNativeStockfishModule(reactContext: ReactApplicationContext) :
+   NativeReactNativeStockfishSpec(reactContext) {
+ 
+-  private val mainCoroutineScope = CoroutineScope(Dispatchers.Default)
+-  private val outputReaderCoroutineScope = CoroutineScope(Dispatchers.Default)
+-  private val errorReaderCoroutineScope = CoroutineScope(Dispatchers.Default)
++  // Dispatchers.IO (large pool for BLOCKING work), NOT Dispatchers.Default (pool size ≈ #cores).
++  // The native main()/stdoutRead()/stderrRead() calls BLOCK (FakeStream::operator>> waits on a
++  // condition variable). On Default, the three blocking coroutines pinned ~3 of ~4 pool threads, so
++  // while a Threads=3 search saturated the cores the output reader was scheduled erratically and UCI
++  // output reached JS seconds late. IO gives blocking calls their own ample pool.
++  private val mainCoroutineScope = CoroutineScope(Dispatchers.IO)
++  private val outputReaderCoroutineScope = CoroutineScope(Dispatchers.IO)
++  private val outputFlushCoroutineScope = CoroutineScope(Dispatchers.IO)
++  private val errorReaderCoroutineScope = CoroutineScope(Dispatchers.IO)
++
++  // Output is BATCHED: the reader appends each UCI line here; a flush coroutine emits the whole buffer
++  // to JS every few ms. A single search prints ~100-240 lines in a burst; emitting each as its own
++  // bridge event cost ~20ms/line (seconds total). One batched event per flush cuts that ~10x. The JS
++  // side splits the payload on '\n'.
++  private val outputBuffer = StringBuilder()
++  private val outputLock = Any()
+ 
+   external fun main()
+   external fun stdoutRead(): String?
+@@ -34,6 +47,7 @@ class ReactNativeStockfishModule(reactContext: ReactApplicationContext) :
+       delay(delayTimeMs)
+       main()
+     }
++    // Reader: block on each UCI line and append it to the buffer. No per-line bridge crossing here.
+     outputReaderCoroutineScope.launch {
+       while (true) {
+         val reactIsNotReady = reactApplicationContext.currentActivity == null
+@@ -46,10 +60,23 @@ class ReactNativeStockfishModule(reactContext: ReactApplicationContext) :
+           delay(delayTimeMs)
+           continue
+         }
+-        reactApplicationContext
+-          .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+-          .emit("stockfish-output", output)
+-        delay(delayTimeMs)
++        synchronized(outputLock) { outputBuffer.append(output).append('\n') }
++      }
++    }
++    // Flusher: emit the accumulated buffer as ONE batched event every few ms (≤ a couple frames of
++    // latency). Collapses the ~100-240 lines/search into a handful of bridge crossings.
++    outputFlushCoroutineScope.launch {
++      while (true) {
++        delay(8)
++        val batch: String? = synchronized(outputLock) {
++          if (outputBuffer.isEmpty()) null
++          else outputBuffer.toString().also { outputBuffer.setLength(0) }
++        }
++        if (batch != null && reactApplicationContext.currentActivity != null) {
++          reactApplicationContext
++            .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
++            .emit("stockfish-output", batch)
++        }
+       }
+     }
+     errorReaderCoroutineScope.launch {
+@@ -67,7 +94,6 @@ class ReactNativeStockfishModule(reactContext: ReactApplicationContext) :
+         reactApplicationContext
+           .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+           .emit("stockfish-error", output)
+-        delay(delayTimeMs)
+       }
+     }
+   }
+@@ -78,6 +104,7 @@ class ReactNativeStockfishModule(reactContext: ReactApplicationContext) :
+ 
+   override fun stopStockfish() {
+     outputReaderCoroutineScope.cancel()
++    outputFlushCoroutineScope.cancel()
+     errorReaderCoroutineScope.cancel()
+     sendCommandToStockfish("quit\n")
+   }
+diff --git a/node_modules/@loloof64/react-native-stockfish/ios/ReactNativeStockfish.mm b/node_modules/@loloof64/react-native-stockfish/ios/ReactNativeStockfish.mm
+index e9d25fa..d54745f 100644
+--- a/node_modules/@loloof64/react-native-stockfish/ios/ReactNativeStockfish.mm
++++ b/node_modules/@loloof64/react-native-stockfish/ios/ReactNativeStockfish.mm
+@@ -5,8 +5,15 @@
+ 
+ @implementation ReactNativeStockfish {
+     NSThread *stockfishThread;
++    NSThread *stdoutReaderThread;
+     BOOL shouldStopStockfish;
+ 
++    // Output is BATCHED: a dedicated thread blocks on each UCI line and appends it to outBuffer; the
++    // stdout timer flushes the whole buffer to JS as ONE event. A search prints ~100-240 lines; one
++    // bridge event per line cost seconds. The JS side splits the payload on '\n'.
++    NSMutableString *outBuffer;
++    NSObject *outLock;
++
+     dispatch_source_t stdoutTimer;
+     dispatch_source_t stderrTimer;
+ }
+@@ -32,12 +39,31 @@ - (instancetype)init {
+     }
+ 
+     shouldStopStockfish = NO;
++    outBuffer = [NSMutableString string];
++    outLock = [[NSObject alloc] init];
+     stockfishThread = [[NSThread alloc] initWithTarget:self selector:@selector(runStockfish) object:nil];
+     [stockfishThread start];
++    stdoutReaderThread = [[NSThread alloc] initWithTarget:self selector:@selector(runStdoutReader) object:nil];
++    [stdoutReaderThread start];
+     [self startTimerForStdoutReading];
+     [self startTimerForStderrReading];
+ }
+ 
++// Dedicated reader: block on each UCI line and append it to the batch buffer (no bridge crossing here).
++- (void)runStdoutReader {
++    @autoreleasepool {
++        while (!shouldStopStockfish) {
++            const char *output = reactnativestockfish::stockfish_stdout_read();
++            if (output == NULL) break; // stream closed
++            NSString *line = @(output);
++            @synchronized (outLock) {
++                [outBuffer appendString:line];
++                [outBuffer appendString:@"\n"];
++            }
++        }
++    }
++}
++
+ // The actual execution of stockfish_main
+ - (void)runStockfish {
+     @autoreleasepool {
+@@ -75,14 +101,22 @@ - (void)startTimerForStdoutReading {
+     stdoutTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, queue);
+     dispatch_source_set_timer(stdoutTimer,
+                               dispatch_time(DISPATCH_TIME_NOW, 0), // Start immediately
+-                              0.1 * NSEC_PER_SEC,                  // 100 ms inteval
+-                              0);                                  // Tolerance
++                              0.016 * NSEC_PER_SEC,                // 16 ms (~1 frame)
++                              0.004 * NSEC_PER_SEC);               // Tolerance
+ 
+     dispatch_source_set_event_handler(stdoutTimer, ^{
+-        const char *output = reactnativestockfish::stockfish_stdout_read();
+-        if (output) {
++        // Flush the batch buffer (filled by runStdoutReader) as ONE event. Splitting on '\n' happens
++        // in JS. Batching collapses the ~100-240 lines/search into a handful of bridge crossings.
++        NSString *batch = nil;
++        @synchronized (outLock) {
++            if (outBuffer.length > 0) {
++                batch = [outBuffer copy];
++                [outBuffer setString:@""];
++            }
++        }
++        if (batch != nil) {
+             dispatch_async(dispatch_get_main_queue(), ^{
+-                [self sendEventWithName:@"stockfish-output" body:@(output)];
++                [self sendEventWithName:@"stockfish-output" body:batch];
+             });
+         }
+     });
+@@ -111,10 +145,11 @@ - (void)startTimerForStderrReading {
+                               0);                                  // Tolerance
+ 
+     dispatch_source_set_event_handler(stderrTimer, ^{
+-        const char *error = reactnativestockfish::stockfish_stderr_read();
+-        if (error) {
++        const char *error;
++        while ((error = reactnativestockfish::stockfish_stderr_read()) != NULL) {
++            NSString *line = @(error);
+             dispatch_async(dispatch_get_main_queue(), ^{
+-                [self sendEventWithName:@"stockfish-error" body:@(error)];
++                [self sendEventWithName:@"stockfish-error" body:line];
+             });
+         }
+     });

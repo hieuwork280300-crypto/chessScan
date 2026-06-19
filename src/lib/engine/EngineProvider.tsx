@@ -3,11 +3,12 @@
 // for known positions), else run Stockfish in the WebView (works for ANY position).
 // Swap in native react-native-stockfish later behind this same interface (EAS dev build).
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import { analyzeLichess } from '@/lib/engine/lichess';
+import { isNativeEngineAvailable, nativeAnalyze, nativeStop, nativeWarmup } from '@/lib/engine/native';
 import { uciPvToPlies, sideToMove, toWhiteCp, toWhiteMate } from '@/lib/engine/uci';
 import type { AnalyzeOptions, EngineResult } from '@/lib/engine/types';
 import type { MultiPVLine } from '@/types/chess';
@@ -53,6 +54,9 @@ interface EngineCtx {
   ready: boolean;
   available: boolean; // false if WASM failed to load (offline / CDN blocked)
   analyze: (fen: string, opts?: AnalyzeOptions) => Promise<EngineResult>;
+  // Halt the current search so the worker stops pinning a CPU core. Call when the consumer
+  // navigates away mid-analysis (otherwise Stockfish keeps grinding to depth in the background).
+  stop: () => void;
 }
 
 const Ctx = createContext<EngineCtx | null>(null);
@@ -82,10 +86,23 @@ export function EngineProvider({ children }: { children: ReactNode }) {
   const [available, setAvailable] = useState(true);
   const pending = useRef<PendingState | null>(null);
   const queue = useRef<(() => void)[]>([]);
+  const searching = useRef(false); // a `go` is currently in flight on the worker
+  const drains = useRef(0);        // # of stray `bestmove` replies to swallow after a `stop`
 
   const send = useCallback((cmd: string) => {
     webRef.current?.injectJavaScript(`window.__cmd && window.__cmd(${JSON.stringify(cmd)}); true;`);
   }, []);
+
+  // Abandon the worker's current search so it stops burning CPU. Stockfish answers a `stop` with
+  // exactly one `bestmove` for the halted search; that stray reply is swallowed via `drains` so it
+  // can't be mistaken for the NEXT search's result. No-op if nothing is searching (so a `stop` is
+  // never sent to an idle engine).
+  const haltWorker = useCallback(() => {
+    if (!searching.current) return;
+    searching.current = false;
+    drains.current += 1;
+    send('stop');
+  }, [send]);
 
   const finish = useCallback((p: PendingState) => {
     clearTimeout(p.timer);
@@ -104,16 +121,19 @@ export function EngineProvider({ children }: { children: ReactNode }) {
         settled = true;
         const p = pending.current;
         if (p) { clearTimeout(p.timer); pending.current = null; }
+        haltWorker(); // stop the worker if it's still grinding, else it pins a core forever
         if (p && p.lines.size) finish({ ...p, resolve }); // resolve with partial if we have it
         else reject(new Error('engine timeout'));
       }, 18000);
       const wrappedResolve = (r: EngineResult) => { if (settled) return; settled = true; clearTimeout(guard); resolve(r); };
       const wrappedReject = (e: unknown) => { if (settled) return; settled = true; clearTimeout(guard); reject(e); };
       const start = () => {
+        haltWorker(); // stop any still-running previous search before starting a new one
         const turn = sideToMove(fen);
         const timer = setTimeout(() => {
           const p = pending.current;
           pending.current = null;
+          haltWorker(); // depth timeout: don't let the abandoned search keep running
           if (p && p.lines.size) finish(p);
           else wrappedReject(new Error('depth timeout'));
         }, 10000);
@@ -122,11 +142,12 @@ export function EngineProvider({ children }: { children: ReactNode }) {
         send('setoption name MultiPV value ' + multipv);
         send('position fen ' + fen);
         send('go depth ' + depth);
+        searching.current = true; // a `go` is now in flight
       };
       if (readyRef.current) start();
       else queue.current.push(start);
     });
-  }, [send, finish]);
+  }, [send, finish, haltWorker]);
 
   const onMessage = useCallback((e: WebViewMessageEvent) => {
     const line = e.nativeEvent.data;
@@ -141,17 +162,21 @@ export function EngineProvider({ children }: { children: ReactNode }) {
     }
     if (line.startsWith('@@error:')) {
       setAvailable(false);
+      searching.current = false; drains.current = 0; // worker is dead — reset, no bestmove is coming
       const p = pending.current;
       if (p) { clearTimeout(p.timer); pending.current = null; p.reject(new Error(line)); }
       return;
     }
-    const p = pending.current;
-    if (!p) return;
     if (line.startsWith('bestmove')) {
-      pending.current = null;
-      finish(p);
+      // Swallow the `bestmove` that a halted search emits, so it can't resolve the next search.
+      if (drains.current > 0) { drains.current -= 1; return; }
+      searching.current = false;
+      const p = pending.current;
+      if (p) { pending.current = null; finish(p); }
       return;
     }
+    const p = pending.current;
+    if (!p) return;
     const info = parseInfo(line);
     if (!info || info.multipv > p.multipv) return;
     const isMate = info.stype === 'mate';
@@ -163,18 +188,43 @@ export function EngineProvider({ children }: { children: ReactNode }) {
   }, [finish, send]);
 
   const analyze = useCallback(async (fen: string, opts: AnalyzeOptions = {}): Promise<EngineResult> => {
-    // 1) Lichess fast path (instant for known positions; 404 → null quickly).
-    const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 1800);
-    const li = await analyzeLichess(fen, opts.multipv ?? 3, controller.signal).catch(() => null);
-    clearTimeout(t);
-    if (li && li.lines.length) return li;
-    // 2) Stockfish in the WebView (any position).
+    // 1) Lichess fast path (instant for known positions; 404 → null quickly). Skipped for the
+    // full-game review loop (noCloud), where the per-position network hop dominates runtime and
+    // mixing cloud/WASM evals would mis-grade moves.
+    if (!opts.noCloud) {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 1800);
+      const li = await analyzeLichess(fen, opts.multipv ?? 3, controller.signal).catch(() => null);
+      clearTimeout(t);
+      if (li && li.lines.length) return li;
+    }
+    // 2) Native Stockfish (fast — multi-thread NNUE) when the module is linked into the build. On any
+    // failure, fall through to the WASM engine so a flaky native path never breaks analysis.
+    if (isNativeEngineAvailable()) {
+      try { return await nativeAnalyze(fen, opts); } catch { /* fall back to WASM */ }
+    }
+    // 3) Stockfish in the WebView (always present; the fallback for builds without the native module).
     if (!available) throw new Error('engine unavailable');
     return runWasm(fen, opts);
   }, [available, runWasm]);
 
-  const value = useMemo<EngineCtx>(() => ({ ready, available, analyze }), [ready, available, analyze]);
+  const stop = useCallback(() => {
+    // Settle the awaited promise (with whatever partial lines we have) so it doesn't hang, then
+    // halt the worker. The consumer that navigated away ignores the resolved result via its own
+    // `cancelled` flag; the engine goes idle instead of grinding on for a screen that's gone.
+    const p = pending.current;
+    if (p) { pending.current = null; finish(p); }
+    haltWorker();
+    if (isNativeEngineAvailable()) nativeStop();
+  }, [finish, haltWorker]);
+
+  // Warm the native engine once at startup (loads the NNUE network ~a few seconds) so the user's first
+  // real analysis isn't slow. No-op when the native module isn't linked (falls back to WASM).
+  useEffect(() => {
+    if (isNativeEngineAvailable()) nativeWarmup();
+  }, []);
+
+  const value = useMemo<EngineCtx>(() => ({ ready, available, analyze, stop }), [ready, available, analyze, stop]);
 
   return (
     <Ctx.Provider value={value}>

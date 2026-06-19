@@ -5,9 +5,11 @@
   "dependencies": {
     "@expo-google-fonts/caveat": "^0.4.2",
     "@expo-google-fonts/inter": "^0.4.2",
+    "@loloof64/react-native-stockfish": "^0.3.3",
     "@react-native-async-storage/async-storage": "2.2.0",
     "chess.js": "^1.4.0",
     "expo": "^54",
+    "expo-audio": "~1.1.1",
     "expo-camera": "~17.0.10",
     "expo-clipboard": "~8.0.8",
     "expo-constants": "~18.0.13",

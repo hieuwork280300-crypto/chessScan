@@ -1,0 +1,197 @@
+// Native Stockfish (react-native-stockfish, Stockfish 17 native) — the FAST on-device engine
+// (multi-threaded, NNUE). On a real device a depth-14 multipv-3 search finishes in ~150ms.
+//
+// Accessed DEFENSIVELY through NativeModules (NOT the library's index, which throws at import when
+// the native module isn't linked). A build made BEFORE this module was added simply reports
+// `isNativeEngineAvailable() === false`, and the caller falls back to the WASM engine — never a
+// crash. After a rebuild that links it, analyze() automatically routes here.
+//
+// Resolution strategy: we resolve a search the moment the engine reports the deepest requested PV at
+// the target depth — we do NOT wait for the `bestmove` line. The library delivers `bestmove` late and
+// sometimes empty (its output reader had a per-line delay; see the patch), so depending on it stalled
+// every search to the timeout. The depth-N info line is printed exactly as the search completes, so
+// resolving on it is both correct and instant.
+
+import { NativeEventEmitter, NativeModules, type EmitterSubscription } from 'react-native';
+import { sideToMove, toWhiteCp, toWhiteMate, uciPvToPlies } from '@/lib/engine/uci';
+import type { AnalyzeOptions, EngineResult } from '@/lib/engine/types';
+import type { MultiPVLine } from '@/types/chess';
+
+interface NativeSF {
+  stockfishLoop(): void;
+  sendCommandToStockfish(command: string): void;
+  stopStockfish(): void;
+}
+
+// Same module object the library wraps — present only once the native code is linked into the build.
+const native = (NativeModules as Record<string, unknown>).ReactNativeStockfish as NativeSF | undefined;
+
+// Search threads. Conservative fixed value (RN has no portable core-count API): enough to get real
+// multi-core speedup on a phone while leaving a core for the JS/UI thread, and safe on a 4-core
+// emulator. Stockfish tolerates Threads > cores (just less efficient), so this never breaks.
+const NATIVE_THREADS = 3;
+
+export function isNativeEngineAvailable(): boolean {
+  return !!native;
+}
+
+interface Pending {
+  fen: string;
+  turn: 'w' | 'b';
+  multipv: number;
+  depth: number;
+  lines: Map<number, MultiPVLine>;
+  resolve: (r: EngineResult) => void;
+  reject: (e: unknown) => void;
+  timer: ReturnType<typeof setTimeout>;
+  grace: ReturnType<typeof setTimeout> | null; // brief window to collect the remaining PVs at depth
+  startedAt: number;
+}
+
+let started = false;
+let ready = false;
+let sub: EmitterSubscription | null = null;
+let pending: Pending | null = null;
+let queue: (() => void)[] = [];
+
+function send(cmd: string): void {
+  native?.sendCommandToStockfish(cmd);
+}
+
+function parseInfo(line: string) {
+  if (!line.startsWith('info') || line.indexOf(' pv ') < 0 || line.indexOf('score') < 0) return null;
+  const t = line.split(/\s+/);
+  const idx = (k: string) => t.indexOf(k);
+  const depth = parseInt(t[idx('depth') + 1] || '0', 10);
+  const multipv = parseInt(t[idx('multipv') + 1] || '1', 10);
+  const si = idx('score');
+  const stype = t[si + 1];
+  const sval = parseInt(t[si + 2], 10);
+  // Aspiration-window probes report a provisional (lower/upper-bound) score with a partial PV; don't
+  // let one trigger an early resolve — wait for the exact score at this depth.
+  const bound = line.indexOf('lowerbound') >= 0 || line.indexOf('upperbound') >= 0;
+  const uci = t.slice(idx('pv') + 1);
+  return { depth, multipv, stype, sval, uci, bound };
+}
+
+// Settle a search exactly once. Idempotent via the `pending === p` guard (the depth-resolve, the grace
+// timer and the timeout can all race). Tells the engine to `stop` so it doesn't keep grinding the
+// (already-answered) search in the background and pin a core.
+function settle(p: Pending): void {
+  if (pending !== p) return;
+  pending = null;
+  if (p.grace) { clearTimeout(p.grace); p.grace = null; }
+  clearTimeout(p.timer);
+  send('stop'); // search is already done/answered; halt any residual work. Its bestmove is ignored.
+  const lines = [...p.lines.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+  p.resolve({ fen: p.fen, lines, source: 'native', depth: p.depth });
+}
+
+// The native side batches multiple UCI lines into one event (joined by '\n') to cut bridge overhead.
+function onLine(payload: string): void {
+  if (payload.indexOf('\n') < 0) { handleLine(payload); return; }
+  for (const line of payload.split('\n')) { if (line) handleLine(line); }
+}
+function handleLine(line: string): void {
+  if (line.indexOf('readyok') >= 0) {
+    ready = true;
+    const q = queue; queue = [];
+    q.forEach((fn) => fn());
+    return;
+  }
+  const p = pending;
+  if (!p) return; // no search in flight: ignore stray output
+  // NOTE: `bestmove` lines are ignored entirely. This library delivers them late and often truncated
+  // (e.g. "bestmove " with no move), and a stray one from a just-`stop`ped search would otherwise
+  // settle the NEXT search by mistake. We resolve purely on the depth-N info line below. Terminal
+  // positions (no legal move → no scored PV) never reach the engine: the caller filters them out.
+  const info = parseInfo(line);
+  if (!info || info.multipv > p.multipv) return;
+  const isMate = info.stype === 'mate';
+  p.lines.set(info.multipv, {
+    evalCp: isMate ? (toWhiteMate(info.sval, p.turn) > 0 ? 10000 : -10000) : toWhiteCp(info.sval, p.turn),
+    scoreMate: isMate ? toWhiteMate(info.sval, p.turn) : undefined,
+    plies: uciPvToPlies(p.fen, info.uci, 12),
+  });
+  // Resolve the moment the search reaches the requested depth. When the deepest requested PV
+  // (multipv === requested) is reported at target depth, every line is final → settle now.
+  if (info.bound || info.depth < p.depth) return;
+  if (info.multipv >= p.multipv) { settle(p); return; }
+  // The top PV hit target depth; give the remaining PVs a brief window to arrive (covers positions
+  // with fewer legal moves than the requested multipv, where the highest slot never appears).
+  if (info.multipv === 1 && !p.grace) p.grace = setTimeout(() => settle(p), 200);
+}
+
+function ensureStarted(): void {
+  if (started || !native) return;
+  started = true;
+  sub = new NativeEventEmitter(native as unknown as { addListener: () => void; removeListeners: () => void })
+    .addListener('stockfish-output', onLine);
+  native.stockfishLoop();
+  send('uci');
+  // Stockfish defaults to Threads=1 / Hash=16MB — single-core and a tiny TT. On mobile (4+ cores,
+  // NNUE) this leaves most of the speed on the table. Bump both ONCE at startup; values are
+  // conservative so even a low-core device / emulator doesn't oversubscribe.
+  send('setoption name Threads value ' + NATIVE_THREADS);
+  send('setoption name Hash value 64');
+  send('isready');
+}
+
+export function nativeAnalyze(fen: string, opts: AnalyzeOptions = {}): Promise<EngineResult> {
+  const multipv = opts.multipv ?? 3;
+  const depth = opts.depth ?? 14;
+  ensureStarted();
+  return new Promise<EngineResult>((resolve, reject) => {
+    let settled = false;
+    // Overall guard. The first search after launch pays a one-time NNUE-load cost (a few seconds), so
+    // this is generous; warm searches resolve in well under a second via depth-resolve.
+    const guard = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      const p = pending;
+      if (p) { clearTimeout(p.timer); if (p.grace) clearTimeout(p.grace); pending = null; send('stop'); }
+      if (p && p.lines.size) {
+        const lines = [...p.lines.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+        resolve({ fen: p.fen, lines, source: 'native', depth: p.depth });
+      } else reject(new Error('native engine timeout'));
+    }, 20000);
+    const wrappedResolve = (r: EngineResult) => { if (settled) return; settled = true; clearTimeout(guard); resolve(r); };
+    const wrappedReject = (e: unknown) => { if (settled) return; settled = true; clearTimeout(guard); reject(e); };
+    const run = () => {
+      const turn = sideToMove(fen);
+      // Per-search timeout. Falls back to partial lines if the engine stalls (e.g. NNUE still loading
+      // on the very first search). Resolve-on-depth normally fires long before this.
+      const timer = setTimeout(() => {
+        const p = pending;
+        if (!p) return;
+        if (p.lines.size) settle(p);
+        else { pending = null; if (p.grace) clearTimeout(p.grace); send('stop'); wrappedReject(new Error('native depth timeout')); }
+      }, 15000);
+      pending = { fen, turn, multipv, depth, lines: new Map(), resolve: wrappedResolve, reject: wrappedReject, timer, grace: null, startedAt: Date.now() };
+      send('ucinewgame');
+      send('setoption name MultiPV value ' + multipv);
+      send('position fen ' + fen);
+      send('go depth ' + depth);
+    };
+    if (ready) run();
+    else queue.push(run);
+  });
+}
+
+// Warm the engine once (forces the NNUE network to load) so the first user-facing search isn't slow.
+// Fire-and-forget; failure is harmless.
+export function nativeWarmup(): void {
+  if (!native) return;
+  nativeAnalyze('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { multipv: 1, depth: 10 }).catch(() => {});
+}
+
+// Halt the current search and settle its promise (called when the consumer navigates away).
+export function nativeStop(): void {
+  const p = pending;
+  if (p) { pending = null; clearTimeout(p.timer); if (p.grace) clearTimeout(p.grace); }
+  send('stop');
+  if (p) {
+    const lines = [...p.lines.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+    p.resolve({ fen: p.fen, lines, source: 'native', depth: p.depth });
+  }
+}
