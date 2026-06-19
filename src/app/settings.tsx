@@ -38,7 +38,7 @@ function Row({ label, value, right, onPress, last }: {
 }
 
 export default function Settings() {
-  const { t, dark, toggleDark, lang, setLang, profile, entitled, refreshEntitlement, toast } = useApp();
+  const { t, dark, toggleDark, soundOn, toggleSound, lang, setLang, profile, entitled, refreshEntitlement, toast } = useApp();
   const [restoring, setRestoring] = useState(false);
 
   async function onRestore() {
@@ -73,6 +73,8 @@ export default function Settings() {
         <Section title={t('settings.preferences')}>
           <Row label={t('settings.darkMode')}
             right={<Switch value={dark} onValueChange={toggleDark} trackColor={{ true: C.sage, false: '#cfcabf' }} />} />
+          <Row label={t('settings.sound')}
+            right={<Switch value={soundOn} onValueChange={toggleSound} trackColor={{ true: C.sage, false: '#cfcabf' }} />} />
           <Row label={t('settings.language')} value={lang === 'en' ? 'EN' : 'VI'}
             onPress={() => setLang(lang === 'en' ? 'vi' : 'en')}
             right={<Icon name="chevronRight" size={18} color={sub(dark)} />} last />

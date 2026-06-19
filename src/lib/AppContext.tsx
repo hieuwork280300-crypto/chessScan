@@ -6,8 +6,9 @@ import { useColorScheme } from 'nativewind';
 import { makeT, type TFn } from '@/lib/i18n';
 import {
   DEFAULT_PROFILE, loadDark, loadLang, loadProfile, saveDark, saveLang, saveProfile,
-  loadLastCrash, clearLastCrash,
+  loadLastCrash, clearLastCrash, loadSound, saveSound,
 } from '@/lib/storage';
+import { setSoundEnabled } from '@/lib/sound';
 import { isSubscribed } from '@/lib/purchases';
 import type { Lang, UserProfile } from '@/types/chess';
 
@@ -15,6 +16,8 @@ interface AppCtx {
   ready: boolean;
   dark: boolean;
   toggleDark: () => void;
+  soundOn: boolean;
+  toggleSound: () => void;
   lang: Lang;
   setLang: (l: Lang) => void;
   t: TFn;
@@ -40,6 +43,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const { setColorScheme } = useColorScheme();
   const [ready, setReady] = useState(false);
   const [dark, setDark] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
   const [lang, setLangState] = useState<Lang>('en');
   const [profile, setProfileState] = useState<UserProfile>(DEFAULT_PROFILE);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -50,10 +54,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (async () => {
       let loadedLang: Lang = 'en';
       try {
-        const [d, l, p, sub] = await Promise.all([loadDark(), loadLang(), loadProfile(), isSubscribed()]);
+        const [d, l, p, sub, snd] = await Promise.all([loadDark(), loadLang(), loadProfile(), isSubscribed(), loadSound()]);
         loadedLang = l;
         setDark(d);
         setColorScheme(d ? 'dark' : 'light');
+        setSoundOn(snd);
+        setSoundEnabled(snd);
         setLangState(l);
         setProfileState(p);
         setEntitled(sub);
@@ -90,6 +96,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }
+  function toggleSound() {
+    setSoundOn((s) => {
+      const next = !s;
+      setSoundEnabled(next);
+      saveSound(next);
+      return next;
+    });
+  }
   function setLang(l: Lang) {
     setLangState(l);
     saveLang(l);
@@ -112,8 +126,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }
 
   const value: AppCtx = {
-    ready, dark, toggleDark, lang, setLang, t, profile, setProfile, toast, toastMsg, dismissToast,
-    entitled, refreshEntitlement,
+    ready, dark, toggleDark, soundOn, toggleSound, lang, setLang, t, profile, setProfile,
+    toast, toastMsg, dismissToast, entitled, refreshEntitlement,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

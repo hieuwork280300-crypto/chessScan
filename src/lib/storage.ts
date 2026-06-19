@@ -13,6 +13,7 @@ const KEYS = {
   subscribed: 'cs-subscribed',
   quiz: 'cs-quiz',
   crash: 'cs-last-crash',
+  sound: 'cs-sound',
 } as const;
 
 export const DEFAULT_PROFILE: UserProfile = { displayName: '', defaultColor: 'white' };
@@ -55,6 +56,14 @@ export async function loadDark(): Promise<boolean> {
   }
 }
 export const saveDark = (d: boolean) => AsyncStorage.setItem(KEYS.dark, d ? '1' : '0').catch(() => {});
+
+// Move sounds — ON by default (Lichess-like); '0' = explicitly muted.
+export async function loadSound(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(KEYS.sound)) !== '0';
+  } catch { return true; }
+}
+export const saveSound = (on: boolean) => AsyncStorage.setItem(KEYS.sound, on ? '1' : '0').catch(() => {});
 
 // ── Profile ──
 export async function loadProfile(): Promise<UserProfile> {
