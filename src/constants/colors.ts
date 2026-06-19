@@ -12,6 +12,12 @@ export const C = {
   boardLight: '#E8DDC8', boardDark: '#A88B6C',
   paper: '#FCFAF4', paperInk: '#33312b', paperLine: '#EadFC9', paperLabel: '#9a8e74',
   white: '#FFFFFF',
+  // Move-quality colours (game review). FIVE clearly-distinct HUES — green / pale-green / yellow /
+  // orange / red — so grades are easy to tell apart at a glance (the old scale was two shades of
+  // amber + two of sage, indistinguishable, esp. in dark mode). Used as the chip text + tint.
+  qual: {
+    best: '#4E9367', good: '#7FB08A', inaccuracy: '#C7972F', mistake: '#DB7A33', blunder: '#C2533F',
+  },
 } as const;
 
 // Theme-aware ink / sub helpers for SVG/icon contexts.

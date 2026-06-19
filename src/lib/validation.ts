@@ -200,8 +200,11 @@ function friendlyName(san: string, piece: string, to: string): string {
 }
 
 // FEN after replaying the first `n` plies of a game (for per-move engine eval).
-export function fenAtPly(plies: Ply[], n: number): string {
-  const chess = new Chess();
+export function fenAtPly(plies: Ply[], n: number, startFen?: string): string {
+  // startFen lets a game begin from a scanned mid-game position (the "play forward" feature), not
+  // just the standard start. Falls back to the standard start (score sheets).
+  let chess: Chess;
+  try { chess = startFen ? new Chess(startFen) : new Chess(); } catch { chess = new Chess(); }
   for (let i = 0; i < Math.min(n, plies.length); i++) {
     try { chess.move(plies[i].san); } catch { break; }
   }

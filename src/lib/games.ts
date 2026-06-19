@@ -4,22 +4,23 @@ import { router } from 'expo-router';
 import { loadGames, saveGames } from '@/lib/storage';
 import { setScan } from '@/lib/scanStore';
 import { fenToPos, computeLinePositions, isValidFen } from '@/lib/board';
-import { STD_FEN } from '@/constants/chess';
+import { STD_FEN, STARTING_FEN } from '@/constants/chess';
 import type { Position, SavedGame } from '@/types/chess';
 
 export { loadGames };
 
-// Load a saved game into the scan store and open the review screen. A corrupt position FEN
-// (old schema, truncated write) falls back to the standard start so we never crash on open.
+// Load a saved game into the scan store and open the review screen. ANY game with moves (a score
+// sheet OR a played-out scan from "play forward") opens as a steppable game from its start position;
+// a bare scan opens as a position. A corrupt FEN falls back to the standard start so open never crashes.
 export function openGame(g: SavedGame): void {
-  if (g.type === 'S') {
-    setScan({ mode: 'sheet', plies: g.plies ?? [], result: g.result });
-    router.push({ pathname: '/review', params: { mode: 'sheet', title: g.title } });
+  const start = isValidFen(g.startFen) ? (g.startFen as string) : STARTING_FEN;
+  if (g.plies?.length) {
+    setScan({ mode: 'sheet', plies: g.plies, result: g.result, fen: start });
+    router.push({ pathname: '/review', params: { mode: 'sheet', title: g.title, fen: start } });
     return;
   }
-  const fen = isValidFen(g.startFen) ? (g.startFen as string) : `${STD_FEN} w - - 0 1`;
-  setScan({ mode: 'position', fen });
-  router.push({ pathname: '/review', params: { mode: 'position', title: g.title, fen } });
+  setScan({ mode: 'position', fen: start });
+  router.push({ pathname: '/review', params: { mode: 'position', title: g.title, fen: start } });
 }
 
 export function shortDate(ms: number): string {
@@ -50,8 +51,10 @@ export async function deleteGame(id: string): Promise<{ games: SavedGame[]; ok: 
 
 // Board thumbnail for a saved game: final position for a sheet, the scanned FEN for a position.
 export function boardForGame(g: SavedGame): { pos: Position; arrow?: [string, string] } {
-  if (g.type === 'S' && g.plies && g.plies.length) {
-    const positions = computeLinePositions(fenToPos(STD_FEN), g.plies);
+  // Any game with moves → show the FINAL position, replayed from its start (standard or a scanned FEN).
+  if (g.plies && g.plies.length) {
+    const base = isValidFen(g.startFen) ? fenToPos(g.startFen as string) : fenToPos(STD_FEN);
+    const positions = computeLinePositions(base, g.plies);
     return { pos: positions[positions.length - 1] };
   }
   if (isValidFen(g.startFen)) return { pos: fenToPos(g.startFen as string) };

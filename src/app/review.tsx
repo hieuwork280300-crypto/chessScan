@@ -14,38 +14,37 @@ import { EvalBar } from '@/components/EvalBar';
 import { Icon, type IconName } from '@/components/Icon';
 import { SaveGameDialog, type SaveForm } from '@/components/SaveGameDialog';
 import { useApp } from '@/lib/AppContext';
-import { computeLinePositions, fmtCp, fenToPos, whiteShare } from '@/lib/board';
-import { buildLines, GAME_PLIES } from '@/lib/mockData';
+import { Chess } from 'chess.js';
+import { computeLinePositions, fmtCp, fenToPos, posToFen, whiteShare } from '@/lib/board';
+import { GAME_PLIES } from '@/lib/mockData';
 import { sharePGN, copyText } from '@/lib/share';
+import { playMoveSound } from '@/lib/sound';
 import { openInLichess } from '@/lib/lichess';
 import { buildPGN } from '@/lib/pgn';
 import { useEngine } from '@/lib/engine/EngineProvider';
-import { reviewGame, type GameReview, type PositionEval } from '@/lib/gameReview';
+import { isNativeEngineAvailable } from '@/lib/engine/native';
+import { reviewGame, type GameReview, type MoveQuality } from '@/lib/gameReview';
 import { getScan } from '@/lib/scanStore';
 import { fenAtPly } from '@/lib/validation';
 import { addGame, newGameId, shortDate } from '@/lib/games';
-import { STD_FEN, SCAN_FEN, STARTING_FEN } from '@/constants/chess';
+import { STD_FEN, STARTING_FEN, SCAN_FEN } from '@/constants/chess';
 import { C, ink, sub } from '@/constants/colors';
-import type { MultiPVLine, Ply, Result, ReviewMode, SavedGame } from '@/types/chess';
+import type { MultiPVLine, Ply, Result, ReviewMode, SavedGame, Square } from '@/types/chess';
 
-function qualityClasses(q: string | undefined, active: boolean): string {
-  if (active) return 'bg-sage';
-  if (q === 'best') return 'bg-sage/20 border border-sage/40';
-  if (q === 'good') return 'bg-sage/10 border border-sage/25';
-  if (q === 'inaccuracy') return 'bg-amber/15 border border-amber/30';
-  if (q === 'mistake') return 'bg-amber/35 border border-amber/50';
-  if (q === 'blunder') return 'border';
-  return 'bg-card dark:bg-card-d border border-line dark:border-line-d';
-}
-// Blunders use a red wash that Tailwind's arbitrary opacity can't express via a token here.
-function qualityStyle(q: string | undefined): { backgroundColor?: string; borderColor?: string } {
-  if (q === 'blunder') return { backgroundColor: 'rgba(194,83,63,0.22)', borderColor: 'rgba(194,83,63,0.5)' };
-  return {};
-}
-
-// Cache the (expensive) per-move review keyed by the game's move sequence — re-opening is instant.
-const reviewCache = new Map<string, GameReview>();
+// Cache the (light) per-position evals that drive the eval bar, keyed by the move sequence — bounded
+// so a long session of many distinct games can't grow it without limit; oldest key evicted first.
+const REVIEW_CACHE_MAX = 16;
 const evalsCache = new Map<string, number[]>();
+const reviewCache = new Map<string, GameReview>();
+// On-demand "better moves" per position (key: sheetKey + ply), so re-tapping a graded move is instant.
+const betterCache = new Map<string, MultiPVLine[]>();
+function cacheSet<V>(map: Map<string, V>, key: string, value: V) {
+  if (!map.has(key) && map.size >= REVIEW_CACHE_MAX) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
 
 function PVRow({ line, selected, badge, onSelect }: {
   line: MultiPVLine; selected: boolean; badge: 'best' | 'yourgame' | null; onSelect: () => void;
@@ -100,6 +99,74 @@ function ActionBtn({ icon, label, onPress }: { icon: IconName; label: string; on
   );
 }
 
+// Score-sheet move-analysis panel (native-graded). The selected move's grade and, for a flagged move,
+// the engine's better moves — TAP one to preview it on the board. Summary + key moments live in a
+// separate card above the move strip. Falls back to a hint when the move was fine.
+function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, betterMoves, previewIdx, onPreview, onLichess }: {
+  review: GameReview | null; reviewPct: number; isBad: boolean; quality: MoveQuality | undefined;
+  playedSan: string; betterMoves: MultiPVLine[] | null;
+  previewIdx: number | null; onPreview: (i: number | null) => void; onLichess: () => void;
+}) {
+  const { t } = useApp();
+  if (!review) {
+    return (
+      <View className="rounded-[12px] border border-line dark:border-line-d bg-card dark:bg-card-d px-4 py-4">
+        <View className="flex-row items-center gap-2">
+          <ActivityIndicator size="small" color={C.sage} />
+          <Text className="text-[12.5px] text-sub dark:text-sub-d">{t('gameReview.reviewing', { pct: reviewPct })}</Text>
+        </View>
+      </View>
+    );
+  }
+  const qColor = quality === 'blunder' ? C.qual.blunder : quality === 'mistake' ? C.qual.mistake : C.qual.inaccuracy;
+  const qLabel = quality === 'blunder' ? t('gameReview.qBlunder') : quality === 'mistake' ? t('gameReview.qMistake') : t('gameReview.qInaccuracy');
+  return (
+    <View className="rounded-[12px] border border-line dark:border-line-d bg-card dark:bg-card-d px-4 py-3">
+      {isBad ? (
+        <View>
+          <View className="flex-row items-center gap-2">
+            <View style={{ backgroundColor: qColor }} className="px-2 py-0.5 rounded">
+              <Text className="text-white text-[11px] font-bold uppercase" style={{ letterSpacing: 0.4 }}>{qLabel}</Text>
+            </View>
+            <Text className="text-[13px] text-sub dark:text-sub-d">
+              {t('gameReview.youPlayed')} <Text className="font-bold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{playedSan}</Text>
+            </Text>
+            <Pressable onPress={onLichess} hitSlop={6} className="ml-auto active:opacity-70"><Icon name="externalLink" size={15} color={C.sage} /></Pressable>
+          </View>
+          <Text className="text-[11px] font-semibold text-sub dark:text-sub-d mt-2.5 mb-1 uppercase" style={{ letterSpacing: 0.5 }}>{t('gameReview.betterMoves')}</Text>
+          {betterMoves ? betterMoves.slice(0, 2).map((l, i) => {
+            const active = previewIdx === i;
+            return (
+              <Pressable key={i} onPress={() => onPreview(active ? null : i)}
+                className={'flex-row items-center gap-2 py-1.5 px-2 rounded-lg ' + (active ? 'bg-sage/15 border border-sage/40' : 'border border-transparent active:bg-black/5 dark:active:bg-white/10')}>
+                <View className="w-2 h-2 rounded-full bg-sage" />
+                <Text className="text-[14px] font-bold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{l.plies[0]?.san}</Text>
+                <Text numberOfLines={1} className="flex-1 text-[12px] text-sub dark:text-sub-d" style={{ fontVariant: ['tabular-nums'] }}>
+                  {l.plies.slice(1, 5).map((p) => p.san).join(' ')}
+                </Text>
+                <Text className="text-[13px] font-bold" style={{ color: l.evalCp >= 0 ? C.sage : '#C2533F', fontVariant: ['tabular-nums'] }}>{fmtCp(l.evalCp)}</Text>
+              </Pressable>
+            );
+          }) : (
+            <View className="flex-row items-center gap-2 py-1">
+              <ActivityIndicator size="small" color={C.sage} />
+              <Text className="text-[12px] text-sub dark:text-sub-d">{t('gameReview.findingBetter')}</Text>
+            </View>
+          )}
+          {previewIdx != null && <Text className="text-[11px] text-sage mt-1.5 text-center">{t('gameReview.previewHint')}</Text>}
+        </View>
+      ) : (
+        <View className="flex-row items-center gap-2">
+          <Text className="flex-1 text-[12.5px] text-sub dark:text-sub-d">
+            {quality === 'best' || quality === 'good' ? t('gameReview.bestMovePlayed') : t('gameReview.gradeHint')}
+          </Text>
+          <Pressable onPress={onLichess} hitSlop={6} className="active:opacity-70"><Icon name="externalLink" size={15} color={C.sage} /></Pressable>
+        </View>
+      )}
+    </View>
+  );
+}
+
 const BOARD = 300;
 
 export default function Review() {
@@ -108,22 +175,26 @@ export default function Review() {
   const mode: ReviewMode = params.mode === 'sheet' ? 'sheet' : 'position';
   const isSheet = mode === 'sheet';
   const insets = useSafeAreaInsets();
-  const { analyze } = useEngine();
+  const { analyze, stop } = useEngine();
 
   // Use the real scan when present (FEN for a position, recognized game for a sheet).
   const scan = useMemo(() => getScan(), []);
   const posFen = params.fen || (scan?.mode === 'position' ? scan.fen : undefined) || `${SCAN_FEN} w - - 0 1`;
   const sheetPlies: Ply[] = (scan?.mode === 'sheet' && scan.plies?.length) ? scan.plies : GAME_PLIES;
+  // The position a GAME starts from: the standard start for a score sheet, or the scanned mid-game FEN
+  // for a "play forward" game (passed as params.fen). A full FEN (≥4 fields) so chess.js can load it.
+  const gameStart = params.fen && params.fen.split(' ').length >= 4 ? params.fen : STARTING_FEN;
 
-  const startPos = useMemo(() => (isSheet ? fenToPos(STD_FEN) : fenToPos(posFen)), [isSheet, posFen]);
+  const startPos = useMemo(() => fenToPos(isSheet ? gameStart : posFen), [isSheet, gameStart, posFen]);
 
   function initialLines(): MultiPVLine[] {
     // Position: start with a single EMPTY line (no moves) so the scanned board shows as-is until
     // the engine replies. The old mock lines belonged to a different position — applying their
     // moves to a real scan produced illegal boards (phantom queens/rooks).
     if (!isSheet) return [{ evalCp: 0, badge: 'best', plies: [] }];
-    const base = buildLines('sheet');
-    return [{ evalCp: 0, badge: 'yourgame', plies: sheetPlies }, ...base.slice(1)];
+    // Sheet: a single steppable "your game" line. Per-move alternatives come from the review pass's
+    // precomputed lines — NOT static from-start lines, which were identical for every game and useless.
+    return [{ evalCp: 0, badge: 'yourgame', plies: sheetPlies }];
   }
 
   const [lines, setLines] = useState<MultiPVLine[]>(initialLines);
@@ -135,21 +206,22 @@ export default function Review() {
     setAnalyzing(true);
     (async () => {
       try {
-        const fen = isSheet ? STARTING_FEN : posFen;
-        const res = await analyze(fen, { multipv: 3, depth: 13 });
+        // Sheet: no from-start engine line — the eval bar + grades come from the per-move review
+        // loop, and per-move alternatives are computed on demand. So skip the engine call here
+        // (saves a search + lets the review loop start sooner).
+        if (isSheet) return;
+        // Skip the Lichess cloud lookup: a scanned position is almost never a famous one, so it just
+        // misses (a wasted round-trip) — go straight to the local engine (native when linked).
+        const res = await analyze(posFen, { multipv: 3, depth: 13, noCloud: true });
         if (cancelled || !res.lines.length) return;
-        if (isSheet) {
-          setLines([{ evalCp: 0, badge: 'yourgame', plies: sheetPlies }, ...res.lines.slice(0, 2)]);
-        } else {
-          setLines(res.lines.slice(0, 3).map((l, i) => (i === 0 ? { ...l, badge: 'best' } : l)));
-        }
+        setLines(res.lines.slice(0, 3).map((l, i) => (i === 0 ? { ...l, badge: 'best' } : l)));
       } catch {
-        /* keep mock lines */
+        /* keep the placeholder line */
       } finally {
         if (!cancelled) setAnalyzing(false);
       }
     })();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; stop(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, posFen]);
 
@@ -189,65 +261,149 @@ export default function Review() {
 
   const isYourGame = line.badge === 'yourgame';
 
-  // Full game review (sheet): grade every move Chess.com-style. Eval each position ONCE (depth 12),
-  // cache it, then classify + roll up accuracy. The eval array also feeds the eval bar while
-  // stepping, so we don't fire a second per-move analyze (which would clash with this loop).
   const sheetKey = useMemo(() => (isSheet ? sheetPlies.map((p) => p.san).join(' ') : ''), [isSheet, sheetPlies]);
-  const [review, setReview] = useState<GameReview | null>(null);
   const [gameEvals, setGameEvals] = useState<number[] | null>(null);
+  const [gameReview, setGameReview] = useState<GameReview | null>(null);
   const [reviewPct, setReviewPct] = useState(0);
   const reviewingRef = useRef(false);
+  // Whether to grade moves in-app: only with the native engine (deep + accurate). The old shallow
+  // WASM pass mis-graded sound sacrifices, so without native we fall back to "Open in Lichess".
+  const canGrade = isSheet && isNativeEngineAvailable();
 
-  function applyQuality(gr: GameReview) {
-    setLines((prev) => prev.map((ln) => (ln.badge === 'yourgame'
-      ? { ...ln, plies: ln.plies.map((p, i) => ({ ...p, quality: gr.quality[i] })) }
-      : ln)));
-  }
-
+  // Native grading pass: precompute EVERY ply's eval up front (depth 13). Fast on native, and it both
+  // drives the eval bar and feeds move grading. NOT run without native — on the slow WASM engine,
+  // grinding ~one search per ply for a whole game took ~a minute (the "stuck at 97%" you saw); there
+  // the eval bar is filled lazily (below) and detailed analysis is handed to "Open in Lichess".
   useEffect(() => {
-    if (!isSheet || sheetPlies.length === 0) { setReview(null); setGameEvals(null); return; }
-    const cachedR = reviewCache.get(sheetKey);
+    if (!canGrade || sheetPlies.length === 0) { setGameEvals(null); setGameReview(null); return; }
     const cachedE = evalsCache.get(sheetKey);
-    if (cachedR && cachedE) { setReview(cachedR); setGameEvals(cachedE); applyQuality(cachedR); return; }
+    if (cachedE) { setGameEvals(cachedE); setGameReview(reviewCache.get(sheetKey) ?? null); return; }
     if (analyzing) return; // wait for the main analysis so the two don't fight over the engine
     let cancelled = false;
     reviewingRef.current = true;
-    setReview(null); setGameEvals(null); setReviewPct(0);
+    setGameEvals(null); setGameReview(null); setReviewPct(0);
     (async () => {
       const cps: number[] = [];
-      const evals: PositionEval[] = [];
       for (let p = 0; p <= sheetPlies.length; p++) {
         if (cancelled) { reviewingRef.current = false; return; }
         try {
-          const r = await analyze(fenAtPly(sheetPlies, p), { multipv: 1, depth: 10 });
-          const l = r.lines[0];
-          cps.push(l?.evalCp ?? 0);
-          evals.push({ cp: l?.evalCp ?? 0, mate: l?.scoreMate });
-        } catch { cps.push(0); evals.push({ cp: 0 }); }
-        if (!cancelled) setReviewPct(Math.round((p / sheetPlies.length) * 100));
+          // depth 11: native NNUE is strong enough to grade accurately here (no false blunders), and a
+          // whole-game review is N sequential searches — a shallower-but-still-accurate depth keeps the
+          // total wait down. (Position scan is a SINGLE search, so it can afford more depth.)
+          const r = await analyze(fenAtPly(sheetPlies, p, gameStart), { multipv: 1, depth: 11, noCloud: true });
+          cps.push(r.lines[0]?.evalCp ?? 0);
+        } catch { cps.push(0); }
+        if (cancelled) { reviewingRef.current = false; return; }
+        setReviewPct(Math.round((p / sheetPlies.length) * 100));
+        // Stream grades + eval bar in AS they compute (every couple plies) instead of all at the end,
+        // so the review feels responsive — colours and counts fill in move-by-move while it works.
+        if (p % 2 === 1 || p === sheetPlies.length) {
+          setGameEvals([...cps]);
+          setGameReview(reviewGame(sheetPlies, cps.map((cp) => ({ cp }))));
+        }
       }
       reviewingRef.current = false;
       if (cancelled) return;
-      const gr = reviewGame(sheetPlies, evals);
-      reviewCache.set(sheetKey, gr);
-      evalsCache.set(sheetKey, cps);
-      applyQuality(gr);
+      const review = reviewGame(sheetPlies, cps.map((cp) => ({ cp })));
+      cacheSet(evalsCache, sheetKey, cps);
+      cacheSet(reviewCache, sheetKey, review);
       setGameEvals(cps);
-      setReview(gr);
+      setGameReview(review);
     })();
-    return () => { cancelled = true; reviewingRef.current = false; };
+    return () => { cancelled = true; reviewingRef.current = false; stop(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSheet, sheetKey, analyzing]);
+  }, [canGrade, sheetKey, analyzing]);
 
-  // Eval bar while stepping the your-game line: use the cached per-position evals once the review
-  // has run; before that, fall back to the move's stored eval. (No extra engine call.)
+  // WASM fallback (no native): eval ONLY the position you're looking at, on demand, so the eval bar
+  // works while stepping without the whole-game grind. Cached per ply; reset when the game changes.
+  const lazyRef = useRef<Map<number, number>>(new Map());
+  const [, setLazyTick] = useState(0);
+  useEffect(() => { lazyRef.current = new Map(); setLazyTick((n) => n + 1); }, [sheetKey]);
+  useEffect(() => {
+    if (!isSheet || canGrade || analyzing || sheetPlies.length === 0) return;
+    if (lazyRef.current.has(safePly)) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await analyze(fenAtPly(sheetPlies, safePly, gameStart), { multipv: 1, depth: 10, noCloud: true });
+        if (cancelled) return;
+        lazyRef.current.set(safePly, r.lines[0]?.evalCp ?? 0);
+        setLazyTick((n) => n + 1);
+      } catch { /* leave unset — eval bar uses the fallback below */ }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSheet, canGrade, analyzing, safePly, sheetKey]);
+
+  // On-demand "better moves" for the currently-selected move when it was graded an inaccuracy/mistake/
+  // blunder. One multipv-3 search on the position BEFORE that move; cached. Skipped while the eval pass
+  // is still running (one engine, one search at a time) and for good moves (nothing better to show).
+  const inspectedQuality: MoveQuality | undefined = isYourGame && safePly > 0 ? gameReview?.quality[safePly - 1] : undefined;
+  const isBad = inspectedQuality === 'inaccuracy' || inspectedQuality === 'mistake' || inspectedQuality === 'blunder';
+  const [betterMoves, setBetterMoves] = useState<MultiPVLine[] | null>(null);
+  useEffect(() => {
+    if (!canGrade || !isBad) { setBetterMoves(null); return; }
+    const key = sheetKey + '#' + (safePly - 1);
+    const cached = betterCache.get(key);
+    if (cached) { setBetterMoves(cached); return; }
+    if (reviewingRef.current) return; // don't fight the eval pass for the engine
+    let cancelled = false;
+    setBetterMoves(null);
+    (async () => {
+      try {
+        const r = await analyze(fenAtPly(sheetPlies, safePly - 1, gameStart), { multipv: 3, depth: 12, noCloud: true });
+        if (cancelled) return;
+        cacheSet(betterCache, key, r.lines);
+        setBetterMoves(r.lines);
+      } catch { /* leave null — card shows the grade without alternatives */ }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canGrade, isBad, sheetKey, safePly]);
+
+  // Eval bar while stepping the your-game line: native fills every ply up front (gameEvals); WASM
+  // fills the current ply lazily (lazyRef). Fall back to the move's stored eval / a slight + before
+  // either has a value, so the bar is never blank.
   const boardCp = isYourGame
-    ? (gameEvals ? gameEvals[safePly] ?? 0 : (safePly > 0 ? line.plies[safePly - 1]?.evalCp ?? 0 : 15))
+    ? (gameEvals ? gameEvals[safePly] ?? 0
+        : lazyRef.current.get(safePly) ?? (safePly > 0 ? line.plies[safePly - 1]?.evalCp ?? 0 : 15))
     : line.evalCp;
 
   const arrowMove = safePly > 0 ? plies[safePly - 1] : plies[0];
   const arrows = arrowMove ? [{ from: arrowMove.from, to: arrowMove.to, glow: sel === 0, color: C.sage, opacity: 0.9 }] : null;
   const lastMove = safePly > 0 ? plies[safePly - 1] : null;
+
+  // Lichess-style: glow the checked king's square red. Detect check from the actual position via
+  // chess.js, so it works whether you step INTO a check or scan a position that's already in check.
+  // (baseTurn = the side moving at ply 0; turnNow = the side to move in the displayed position.)
+  const baseTurn: 'w' | 'b' = (isSheet ? gameStart : posFen).split(' ')[1] === 'b' ? 'b' : 'w';
+  const turnNow: 'w' | 'b' = safePly % 2 === 0 ? baseTurn : (baseTurn === 'w' ? 'b' : 'w');
+  const checkSquare = useMemo<Square | null>(() => {
+    try {
+      const chess = new Chess(posToFen(boardPos, turnNow));
+      if (!chess.inCheck()) return null;
+      const king = chess.board().flat().find((p) => p && p.type === 'k' && p.color === turnNow);
+      return (king?.square as Square) ?? null;
+    } catch { return null; }
+  }, [boardPos, turnNow]);
+
+  // Tapping a "better move" in the grade panel previews it ON THE BOARD: the move played from the
+  // position BEFORE the move you're inspecting, with its arrow + its eval. Cleared when you navigate.
+  const [previewIdx, setPreviewIdx] = useState<number | null>(null);
+  useEffect(() => { setPreviewIdx(null); }, [safePly, sheetKey]);
+  const previewMove = previewIdx != null ? betterMoves?.[previewIdx]?.plies?.[0] : undefined;
+  const previewBoard = useMemo(() => {
+    if (!previewMove || safePly < 1) return null;
+    const base = positions[safePly - 1];
+    return base ? computeLinePositions(base, [previewMove])[1] ?? null : null;
+  }, [previewMove, positions, safePly]);
+  const displayBoard = previewBoard ?? boardPos;
+  const displayArrows = previewMove
+    ? [{ from: previewMove.from, to: previewMove.to, glow: true, color: C.sage, opacity: 0.95 }]
+    : arrows;
+  const displayCp = previewIdx != null ? betterMoves?.[previewIdx]?.evalCp ?? boardCp : boardCp;
+  const displayCheck = previewMove ? null : checkSquare;
+  const displayLast = previewMove ? null : lastMove;
 
   // Position scan: the engine's single best move + its eval + the side-to-move's win chance.
   const bestMove = !isSheet ? lines[0]?.plies?.[0]?.san : undefined;
@@ -267,6 +423,7 @@ export default function Review() {
   }
   function goPly(p: number) {
     const np = Math.max(0, Math.min(plies.length, p));
+    if (np !== safePly && np >= 1) playMoveSound(plies[np - 1]?.san); // sound for the move stepped onto
     setPly(np);
     const x = chipX.current[np - 1];
     if (x != null) stripRef.current?.scrollTo({ x: Math.max(0, x - 120), animated: true });
@@ -278,7 +435,7 @@ export default function Review() {
       event: form?.event || (isSheet ? undefined : 'Position scan'),
       site: form?.site, date: form?.date, round: form?.round,
       white: form?.white, black: form?.black, result: form?.result,
-      plies: isSheet ? sheetPlies : [], startFen: isSheet ? STD_FEN : posFen,
+      plies: isSheet ? sheetPlies : [], startFen: isSheet ? gameStart : posFen,
     };
   }
 
@@ -306,8 +463,18 @@ export default function Review() {
     }
   }
   async function openLichess() {
+    // Sheet → the Import API takes a moment; let the user know the tap registered.
+    if (isSheet) toast(t('gameReview.openingLichess'));
     const how = await openInLichess(isSheet ? { game: buildGame(meta) } : { fen: posFen });
     if (how === 'pgn') toast(t('gameReview.pgnCopiedLichess'));
+  }
+  function newScan(scanMode: 'sheet' | 'board') {
+    // Collapse the scan pipeline (camera → confirm → review) back to home before opening a fresh
+    // scan. Without this, each "New scan" pushes a whole new pipeline on top of the old one (every
+    // screen pins images + the engine consumer), so repeated scans creep toward an OOM. Back from
+    // the new camera lands on home, as expected.
+    if (router.canDismiss()) router.dismissAll();
+    router.push({ pathname: '/camera', params: { mode: scanMode } });
   }
 
   return (
@@ -333,10 +500,10 @@ export default function Review() {
         <SettingsButton />
       </View>
 
-      {/* board + eval bar */}
+      {/* board + eval bar (shows the tapped better-move preview when one is active) */}
       <View className="flex-row items-center justify-center gap-2.5 px-3 pt-2">
-        <EvalBar cp={boardCp} height={BOARD} dark={dark} />
-        <Board position={boardPos} size={BOARD} arrows={arrows} dark={dark} lastMove={lastMove} />
+        <EvalBar cp={displayCp} height={BOARD} dark={dark} />
+        <Board position={displayBoard} size={BOARD} arrows={displayArrows} dark={dark} lastMove={displayLast} check={displayCheck} />
       </View>
 
       {/* position scan: a clear "best move" callout — the answer the user came for */}
@@ -359,43 +526,53 @@ export default function Review() {
           <Text className="text-[13.5px] font-bold" style={{ color: verdict.color }}>{t(verdict.key)}</Text>
         </View>
       )}
+      {/* play forward from this position without re-scanning */}
+      {!isSheet && (
+        <View className="px-4 mt-3">
+          <Pressable
+            onPress={() => router.push({ pathname: '/play', params: { fen: posFen, title } })}
+            className="h-11 rounded-2xl flex-row items-center justify-center gap-1.5 bg-sage active:opacity-90">
+            <Icon name="play" size={16} color="#FFFFFF" />
+            <Text className="text-white text-[14px] font-semibold">{t('play.entry')}</Text>
+          </Pressable>
+        </View>
+      )}
 
-      {/* sheet review: blunder/mistake counts + tappable key moments (the eval bar already shows
-          who's ahead, so no accuracy %). Hidden entirely for a clean game. */}
-      {isSheet && (() => {
-        if (!review) {
-          return reviewPct > 0
-            ? <Text className="text-center text-[12px] text-sub dark:text-sub-d px-4 mt-2.5">{t('gameReview.reviewing', { pct: reviewPct })}</Text>
-            : null;
-        }
+      {/* sheet WASM fallback (no native): a small progress line while the lazy eval bar catches up.
+          Detailed move-by-move analysis is handed off to Lichess via the button below. */}
+      {isSheet && !canGrade && reviewPct > 0 && !gameEvals && (
+        <Text className="text-center text-[12px] text-sub dark:text-sub-d px-4 mt-2.5">{t('gameReview.reviewing', { pct: reviewPct })}</Text>
+      )}
+
+      {/* sheet grading summary + key moments (native). Tap a key moment to jump to that move. */}
+      {canGrade && gameReview && (() => {
+        const cc = gameReview.counts;
         const tot = {
-          b: review.counts.white.blunder + review.counts.black.blunder,
-          m: review.counts.white.mistake + review.counts.black.mistake,
-          i: review.counts.white.inaccuracy + review.counts.black.inaccuracy,
+          b: cc.white.blunder + cc.black.blunder,
+          m: cc.white.mistake + cc.black.mistake,
+          i: cc.white.inaccuracy + cc.black.inaccuracy,
         };
-        if (!tot.b && !tot.m && !tot.i && review.keyMoments.length === 0) return null;
+        if (!tot.b && !tot.m && !tot.i && gameReview.keyMoments.length === 0) return null;
         return (
           <View className="px-4 mt-2.5">
             <View className="rounded-2xl border border-line dark:border-line-d bg-card dark:bg-card-d px-4 py-2.5">
-              {(tot.b || tot.m || tot.i) ? (
-                <View className="flex-row items-center justify-center gap-3 flex-wrap">
-                  {tot.b > 0 && <Text className="text-[12.5px] font-medium" style={{ color: '#C2533F' }}>● {t('gameReview.blunderN', { n: tot.b })}</Text>}
-                  {tot.m > 0 && <Text className="text-[12.5px] font-medium text-amber">● {t('gameReview.mistakeN', { n: tot.m })}</Text>}
-                  {tot.i > 0 && <Text className="text-[12.5px] text-sub dark:text-sub-d">● {t('gameReview.inaccuracyN', { n: tot.i })}</Text>}
-                </View>
-              ) : null}
-              {review.keyMoments.length > 0 && (
+              <View className="flex-row items-center justify-center gap-3 flex-wrap">
+                <Text className="text-[12.5px] font-medium" style={{ color: tot.b ? C.qual.blunder : sub(dark) }}>● {t('gameReview.blunderN', { n: tot.b })}</Text>
+                <Text className="text-[12.5px] font-medium" style={{ color: tot.m ? C.qual.mistake : sub(dark) }}>● {t('gameReview.mistakeN', { n: tot.m })}</Text>
+                <Text className="text-[12.5px] font-medium" style={{ color: tot.i ? C.qual.inaccuracy : sub(dark) }}>● {t('gameReview.inaccuracyN', { n: tot.i })}</Text>
+              </View>
+              {gameReview.keyMoments.length > 0 && (
                 <View className="mt-2">
                   <Text className="text-[11px] font-semibold uppercase text-sub dark:text-sub-d mb-1.5" style={{ letterSpacing: 0.4 }}>{t('gameReview.keyMoments')}</Text>
                   <View className="flex-row flex-wrap gap-1.5">
-                    {review.keyMoments.map((k) => {
+                    {gameReview.keyMoments.map((k) => {
                       const moveNo = Math.floor(k.ply / 2) + 1;
-                      const isBlunder = k.quality === 'blunder';
+                      const isBl = k.quality === 'blunder';
                       return (
                         <Pressable key={k.ply} onPress={() => goPly(k.ply + 1)} className="px-2 py-1 rounded-lg border"
-                          style={{ borderColor: isBlunder ? 'rgba(194,83,63,0.5)' : 'rgba(168,122,38,0.5)', backgroundColor: isBlunder ? 'rgba(194,83,63,0.12)' : 'rgba(168,122,38,0.12)' }}>
+                          style={{ borderColor: isBl ? 'rgba(194,83,63,0.5)' : 'rgba(219,122,51,0.5)', backgroundColor: isBl ? 'rgba(194,83,63,0.12)' : 'rgba(219,122,51,0.12)' }}>
                           <Text className="text-[12px] font-semibold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>
-                            {moveNo}{k.ply % 2 === 0 ? '.' : '…'}{k.san}{isBlunder ? '??' : '?'}
+                            {moveNo}{k.ply % 2 === 0 ? '.' : '…'}{k.san}{isBl ? '??' : '?'}
                           </Text>
                         </Pressable>
                       );
@@ -408,20 +585,33 @@ export default function Review() {
         );
       })()}
 
+      {/* native grading still in flight — grades stream in, this shows how far along */}
+      {canGrade && reviewPct > 0 && reviewPct < 100 && (
+        <Text className="text-center text-[11.5px] text-sub dark:text-sub-d mt-1.5">{t('gameReview.reviewing', { pct: reviewPct })}</Text>
+      )}
+
       {/* move strip + nav */}
       <View className="px-4 pt-2.5">
         <ScrollView ref={stripRef} horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-1.5 py-0.5 px-1">
           {plies.map((p, i) => {
             const active = safePly === i + 1;
             const num = i % 2 === 0 ? `${i / 2 + 1}.` : '';
+            // Only flag the moves that cost something (inaccuracy/mistake/blunder) with a colored dot —
+            // best/good stay neutral so the strip isn't a rainbow (a prior round felt over-coloured).
+            const q = isYourGame ? gameReview?.quality[i] : undefined;
+            const qColor = q === 'blunder' ? C.qual.blunder : q === 'mistake' ? C.qual.mistake : q === 'inaccuracy' ? C.qual.inaccuracy : null;
             return (
               <Pressable
                 key={i} onLayout={(e) => { chipX.current[i] = e.nativeEvent.layout.x; }}
                 onPress={() => goPly(i + 1)}
-                style={!active && isSheet ? qualityStyle(p.quality) : undefined}
-                className={'min-h-[32px] px-2.5 rounded-lg flex-row items-center gap-1 ' + qualityClasses(isSheet ? p.quality : undefined, active)}>
+                className={'min-h-[32px] px-2.5 rounded-lg flex-row items-center gap-1 border ' +
+                  (active ? 'bg-sage border-sage' : 'bg-card dark:bg-card-d border-line dark:border-line-d')}
+                style={!active && qColor ? { borderColor: qColor } : undefined}>
                 {num ? <Text className={'text-[13px] ' + (active ? 'text-white/70' : 'text-ink/50 dark:text-ink-d/50')} style={{ fontVariant: ['tabular-nums'] }}>{num}</Text> : null}
-                <Text className={'text-[13px] font-medium ' + (active ? 'text-white' : 'text-ink dark:text-ink-d')} style={{ fontVariant: ['tabular-nums'] }}>{p.san}</Text>
+                <Text className={'text-[13px] font-medium ' + (active ? 'text-white' : 'text-ink dark:text-ink-d')} style={{ fontVariant: ['tabular-nums'] }}>
+                  {p.san}
+                </Text>
+                {qColor ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: active ? '#FFFFFF' : qColor }} /> : null}
               </Pressable>
             );
           })}
@@ -443,27 +633,46 @@ export default function Review() {
             <Text className="text-[12px] text-sub dark:text-sub-d">{t('gameReview.analyzing')}</Text>
           </View>
         )}
-        <View className={(lines.length >= 2 ? 'flex-1 ' : '') + 'rounded-[12px] overflow-hidden border border-line dark:border-line-d'}>
-          {lines.map((l, i) => (
-            <View key={i} className={(lines.length >= 2 ? 'flex-1 ' : '') + (i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : '')}>
-              <PVRow line={l} selected={sel === i} badge={i === 0 ? (l.badge || 'best') : null} onSelect={() => selectLine(i)} />
-            </View>
-          ))}
-        </View>
+        {isSheet ? (
+          canGrade ? (
+            <SheetGradePanel
+              review={gameReview} reviewPct={reviewPct} isBad={isBad} quality={inspectedQuality}
+              playedSan={safePly > 0 ? plies[safePly - 1]?.san ?? '' : ''} betterMoves={betterMoves}
+              previewIdx={previewIdx} onPreview={setPreviewIdx} onLichess={openLichess}
+            />
+          ) : (
+            <Pressable onPress={openLichess} className="rounded-[12px] border border-line dark:border-line-d bg-card dark:bg-card-d px-4 py-4 flex-row items-center gap-3 active:opacity-80">
+              <Icon name="externalLink" size={20} color={C.sage} />
+              <View className="flex-1">
+                <Text className="text-[14px] font-semibold text-ink dark:text-ink-d">{t('gameReview.analyzeOnLichess')}</Text>
+                <Text className="text-[12.5px] text-sub dark:text-sub-d mt-0.5">{t('gameReview.analyzeOnLichessSub')}</Text>
+              </View>
+              <Icon name="chevronRight" size={18} color={sub(dark)} />
+            </Pressable>
+          )
+        ) : (
+          <View className={(lines.length >= 2 ? 'flex-1 ' : '') + 'rounded-[12px] overflow-hidden border border-line dark:border-line-d'}>
+            {lines.map((l, i) => (
+              <View key={i} className={(lines.length >= 2 ? 'flex-1 ' : '') + (i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : '')}>
+                <PVRow line={l} selected={sel === i} badge={i === 0 ? (l.badge || 'best') : null} onSelect={() => selectLine(i)} />
+              </View>
+            ))}
+          </View>
+        )}
       </View>
 
       {/* bottom actions */}
       <View className="px-4 flex-row gap-2 border-t border-line dark:border-line-d" style={{ paddingTop: 10, paddingBottom: insets.bottom + 10 }}>
         {isSheet ? (
           <>
-            <ActionBtn icon="scan" label={t('gameReview.newScan')} onPress={() => router.push({ pathname: '/camera', params: { mode: 'sheet' } })} />
+            <ActionBtn icon="scan" label={t('gameReview.newScan')} onPress={() => newScan('sheet')} />
             <ActionBtn icon="bookmark" label={t('gameReview.save')} onPress={() => setShowSave(true)} />
             <ActionBtn icon="share" label={t('gameReview.share')} onPress={share} />
             <ActionBtn icon="fileDown" label={t('gameReview.exportPgn')} onPress={exportPgn} />
           </>
         ) : (
           <>
-            <ActionBtn icon="scan" label={t('gameReview.newScan')} onPress={() => router.push({ pathname: '/camera', params: { mode: 'board' } })} />
+            <ActionBtn icon="scan" label={t('gameReview.newScan')} onPress={() => newScan('board')} />
             <ActionBtn icon="pencil" label={t('gameReview.edit')} onPress={() => router.push('/confirm-position')} />
             <ActionBtn icon="bookmark" label={t('gameReview.save')} onPress={() => setShowSave(true)} />
             <ActionBtn icon="share" label={t('gameReview.share')} onPress={share} />

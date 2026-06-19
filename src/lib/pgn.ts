@@ -42,7 +42,9 @@ export function buildPGN(game: SavedGame): string {
     `[Black "${escapeTag(game.black || '?')}"]`,
     `[Result "${result}"]`,
   ];
-  if (game.startFen && game.startFen !== STD_FEN) {
+  // Only tag a non-standard starting position (compare the placement field, so the full standard
+  // start FEN doesn't trip it). A "play forward" game from a scanned mid-game position gets the tag.
+  if (game.startFen && game.startFen.split(' ')[0] !== STD_FEN) {
     tags.push(`[FEN "${game.startFen}"]`);
     tags.push(`[SetUp "1"]`);
   }

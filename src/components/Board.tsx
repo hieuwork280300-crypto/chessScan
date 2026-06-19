@@ -2,9 +2,9 @@
 // overlays, and an SVG arrow layer. Ported from the prototype (white's view).
 
 import { useEffect, useMemo } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import Svg, { G, Line, Polygon, SvgXml } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, Polygon, RadialGradient, Stop, SvgXml } from 'react-native-svg';
 import { FILES } from '@/constants/chess';
 import { C } from '@/constants/colors';
 import { PIECE_SVG } from '@/constants/pieces';
@@ -29,13 +29,15 @@ interface BoardProps {
   arrows?: Arrow[] | null;
   selected?: Square | null;
   highlight?: Square[] | null;
+  moveDots?: Square[] | null; // legal destinations of the selected piece — shown as dots / capture rings
   lastMove?: { from: Square; to: Square } | null;
+  check?: Square | null; // king's square to glow red when in check (Lichess-style)
   onSquarePress?: (sq: Square) => void;
   dark?: boolean;
 }
 
 export function Board({
-  position, size = 320, arrows, selected, highlight, lastMove, onSquarePress, dark,
+  position, size = 320, arrows, selected, highlight, moveDots, lastMove, check, onSquarePress, dark,
 }: BoardProps) {
   const s = size / 8;
   const rows = useMemo(() => {
@@ -44,7 +46,8 @@ export function Board({
       const row: { sq: Square; isLight: boolean; r: number; f: number }[] = [];
       for (let f = 0; f < 8; f++) {
         const sq = FILES[f] + r;
-        row.push({ sq, isLight: (f + r) % 2 === 1, r, f });
+        // a1 (f=0,r=1) is a DARK square; h1 is light. Light ⇔ (file+rank) is EVEN.
+        row.push({ sq, isLight: (f + r) % 2 === 0, r, f });
       }
       out.push(row);
     }
@@ -66,14 +69,20 @@ export function Board({
             const isLast = lastMove && (lastMove.from === sq || lastMove.to === sq);
             const labelColor = isLight ? C.boardDark : C.boardLight;
             return (
-              <View
+              <Pressable
                 key={sq}
-                onTouchEnd={onSquarePress ? () => onSquarePress(sq) : undefined}
+                onPress={onSquarePress ? () => onSquarePress(sq) : undefined}
+                disabled={!onSquarePress}
                 style={{ width: s, height: s, backgroundColor: isLight ? C.boardLight : C.boardDark, position: 'relative' }}>
-                {isLast && <View style={{ position: 'absolute', inset: 0, backgroundColor: C.sage, opacity: 0.16 }} />}
-                {isHl && <View style={{ position: 'absolute', inset: 0, backgroundColor: C.amber, opacity: 0.28 }} />}
+                {isLast && <View style={{ position: 'absolute', inset: 0, backgroundColor: C.sage, opacity: 0.16 }} pointerEvents="none" />}
+                {isHl && <View style={{ position: 'absolute', inset: 0, backgroundColor: C.amber, opacity: 0.28 }} pointerEvents="none" />}
                 {isSel && (
-                  <View style={{ position: 'absolute', inset: 0, borderWidth: 3, borderColor: C.sage }} />
+                  <View style={{ position: 'absolute', inset: 0, borderWidth: 3, borderColor: C.sage }} pointerEvents="none" />
+                )}
+                {moveDots?.includes(sq) && (
+                  position[sq]
+                    ? <View pointerEvents="none" style={{ position: 'absolute', left: s * 0.04, top: s * 0.04, width: s * 0.92, height: s * 0.92, borderRadius: s, borderWidth: s * 0.08, borderColor: C.sage, opacity: 0.85 }} />
+                    : <View pointerEvents="none" style={{ position: 'absolute', left: s * 0.34, top: s * 0.34, width: s * 0.32, height: s * 0.32, borderRadius: s * 0.16, backgroundColor: C.sage, opacity: 0.6 }} />
                 )}
                 {f === 0 && (
                   <Text style={{ position: 'absolute', top: 2, left: 3, fontSize: s * 0.2, fontWeight: '600', color: labelColor, opacity: 0.9 }}>
@@ -85,13 +94,38 @@ export function Board({
                     {FILES[f]}
                   </Text>
                 )}
-              </View>
+              </Pressable>
             );
           })}
         </View>
       ))}
+      <CheckGlow square={check ?? null} size={size} />
       <PieceLayer position={position} squareSize={s} lastMove={lastMove} />
       <ArrowLayer size={size} arrows={arrows} />
+    </View>
+  );
+}
+
+// Red radial glow on the checked king's square — rendered UNDER the pieces so the king sits on top,
+// matching Lichess' "in check" indicator.
+function CheckGlow({ square, size }: { square: Square | null; size: number }) {
+  if (!square) return null;
+  const { x, y } = squareXY(square, size);
+  const r = (size / 8) * 0.62;
+  return (
+    // Wrap the SVG in a pointerEvents="none" View — react-native-svg doesn't reliably honour
+    // pointerEvents on <Svg> itself (iOS), so a full-board overlay would otherwise swallow taps.
+    <View style={{ position: 'absolute', left: 0, top: 0, width: size, height: size }} pointerEvents="none">
+      <Svg width={size} height={size} pointerEvents="none">
+        <Defs>
+          <RadialGradient id="checkGlow" cx="50%" cy="50%" r="50%">
+            <Stop offset="0%" stopColor="#E5402A" stopOpacity={0.92} />
+            <Stop offset="55%" stopColor="#E5402A" stopOpacity={0.5} />
+            <Stop offset="100%" stopColor="#E5402A" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Circle cx={x} cy={y} r={r} fill="url(#checkGlow)" />
+      </Svg>
     </View>
   );
 }
@@ -170,7 +204,10 @@ function AnimatedPiece({
 function ArrowLayer({ size, arrows }: { size: number; arrows?: Arrow[] | null }) {
   if (!arrows || !arrows.length) return null;
   return (
-    <Svg width={size} height={size} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+    // pointerEvents="none" on a wrapping View (NOT just on <Svg>, which iOS ignores) so this
+    // full-board arrow overlay never swallows taps meant for the squares below (tap-to-move).
+    <View style={{ position: 'absolute', left: 0, top: 0, width: size, height: size }} pointerEvents="none">
+    <Svg width={size} height={size} pointerEvents="none">
       {arrows.map((a, i) => {
         const from = squareXY(a.from, size);
         const to = squareXY(a.to, size);
@@ -198,5 +235,6 @@ function ArrowLayer({ size, arrows }: { size: number; arrows?: Arrow[] | null })
         );
       })}
     </Svg>
+    </View>
   );
 }
