@@ -13,7 +13,7 @@ import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { SettingsButton } from '@/components/ui/SettingsButton';
 import { Segmented } from '@/components/ui/Segmented';
 import { Board } from '@/components/Board';
-import { Icon } from '@/components/Icon';
+import { Icon, type IconName } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { SvgXml } from 'react-native-svg';
 import { fenToPos, posToFen } from '@/lib/board';
@@ -36,6 +36,27 @@ function Glyph({ piece, size }: { piece: PieceCode; size: number }) {
   const svg = PIECE_SVG[piece];
   if (!svg) return null; // malformed code → render nothing instead of crashing react-native-svg
   return <SvgXml xml={svg} width={size} height={size} />;
+}
+
+// One piece in the palette (6 per row: a white row + a black row).
+function PieceCell({ pc, active, onPress }: { pc: PieceCode; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress}
+      className={'w-[15%] aspect-square rounded-xl items-center justify-center border ' +
+        (active ? 'bg-sage/15 border-sage' : 'bg-card dark:bg-card-d border-line dark:border-line-d')}>
+      <Glyph piece={pc} size={32} />
+    </Pressable>
+  );
+}
+
+// One pill in the orientation/reset control rows.
+function CtrlBtn({ icon, iconSize = 14, label, onPress }: { icon: IconName; iconSize?: number; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
+      <Icon name={icon} size={iconSize} color={C.sub} />
+      <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{label}</Text>
+    </Pressable>
+  );
 }
 
 // 180° board rotation — fixes a scan read from the opponent's side (every piece lands on the
@@ -213,27 +234,16 @@ export default function ConfirmPosition() {
         </View>
 
         <View className="items-center mt-3">
-          <View className="flex-row flex-wrap items-center justify-center" style={{ gap: 8 }}>
-            <Pressable onPress={flip} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
-              <Icon name="rotate" size={14} color={C.sub} />
-              <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.flip')}</Text>
-            </Pressable>
-            <Pressable onPress={mirrorLR} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
-              <Icon name="mirror" size={14} color={C.sub} />
-              <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.mirror')}</Text>
-            </Pressable>
-            <Pressable onPress={turn90} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
-              <Icon name="rotate" size={14} color={C.sub} />
-              <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.rotate90')}</Text>
-            </Pressable>
-            <Pressable onPress={resetStart} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
-              <Icon name="retry" size={13} color={C.sub} />
-              <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.reset')}</Text>
-            </Pressable>
-            <Pressable onPress={clearBoard} className="flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border border-line dark:border-line-d bg-card dark:bg-card-d active:opacity-80">
-              <Icon name="trash" size={13} color={C.sub} />
-              <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.clear')}</Text>
-            </Pressable>
+          {/* row 1 — orientation fixes (the scan can come in rotated/mirrored) */}
+          <View className="flex-row items-center justify-center" style={{ gap: 8 }}>
+            <CtrlBtn icon="rotate" label={t('cpos.flip')} onPress={flip} />
+            <CtrlBtn icon="mirror" label={t('cpos.mirror')} onPress={mirrorLR} />
+            <CtrlBtn icon="rotate" label={t('cpos.rotate90')} onPress={turn90} />
+          </View>
+          {/* row 2 — board resets */}
+          <View className="flex-row items-center justify-center mt-2" style={{ gap: 8 }}>
+            <CtrlBtn icon="retry" iconSize={13} label={t('cpos.reset')} onPress={resetStart} />
+            <CtrlBtn icon="trash" iconSize={13} label={t('cpos.clear')} onPress={clearBoard} />
           </View>
           {autoFlipped ? (
             <Text className="text-[12px] text-amber mt-1.5 text-center px-4">{t('cpos.autoFlipped')}</Text>
@@ -282,23 +292,24 @@ export default function ConfirmPosition() {
         <Text className="text-center text-[13px] font-medium text-sub dark:text-sub-d mb-2">
           {brush ? (brush === 'erase' ? t('cpos.eraserHint') : t('cpos.placeHint')) : t('cpos.pickHint')}
         </Text>
-        <View className="flex-row flex-wrap justify-between gap-y-1.5 mb-3">
-          {PALETTE.map((pc) => {
-            const active = brush === pc;
-            return (
-              <Pressable
-                key={pc} onPress={() => setBrush((b) => (b === pc ? null : pc))}
-                className={'w-[13%] aspect-square rounded-xl items-center justify-center border ' +
-                  (active ? 'bg-sage/15 border-sage' : 'bg-card dark:bg-card-d border-line dark:border-line-d')}>
-                <Glyph piece={pc} size={32} />
-              </Pressable>
-            );
-          })}
+        {/* white row, then black row — each a clean 6 (no mixed/overflow), eraser is its own tool */}
+        <View className="flex-row justify-between mb-1.5">
+          {PALETTE.slice(0, 6).map((pc) => (
+            <PieceCell key={pc} pc={pc} active={brush === pc} onPress={() => setBrush((b) => (b === pc ? null : pc))} />
+          ))}
+        </View>
+        <View className="flex-row justify-between mb-2">
+          {PALETTE.slice(6, 12).map((pc) => (
+            <PieceCell key={pc} pc={pc} active={brush === pc} onPress={() => setBrush((b) => (b === pc ? null : pc))} />
+          ))}
+        </View>
+        <View className="flex-row justify-end mb-3">
           <Pressable
             onPress={() => setBrush((b) => (b === 'erase' ? null : 'erase'))}
-            className={'w-[13%] aspect-square rounded-xl items-center justify-center border ' +
+            className={'flex-row items-center gap-1.5 h-9 px-3.5 rounded-full border ' +
               (brush === 'erase' ? 'bg-sage/15 border-sage' : 'bg-card dark:bg-card-d border-line dark:border-line-d')}>
-            <Icon name="eraser" size={20} color={C.sub} />
+            <Icon name="eraser" size={16} color={brush === 'erase' ? C.sage : C.sub} />
+            <Text className="text-[13px] font-medium text-ink dark:text-ink-d">{t('cpos.erase')}</Text>
           </Pressable>
         </View>
         <PrimaryButton onPress={analyze} icon="search">{t('cpos.analyze')}</PrimaryButton>
