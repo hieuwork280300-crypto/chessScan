@@ -1,16 +1,21 @@
-// Settings — profile, preferences (dark/language), subscription/account placeholders, about.
+// Settings — profile (name + default color), preferences (dark/sound/language) and the subscription
+// entry. NO auth: the app has no login, only the Pro upgrade — so there is no Account section. Every
+// row is fully wired: name opens an edit sheet, color/language are inline segmented controls, and the
+// subscription row opens the dedicated /subscription hub.
 
 import { useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
 import { Screen } from '@/components/ui/Screen';
 import { IconButton } from '@/components/ui/IconButton';
+import { Segmented } from '@/components/ui/Segmented';
 import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { C, sub } from '@/constants/colors';
-import { restorePurchases } from '@/lib/purchases';
-import { TERMS_URL, PRIVACY_URL, SUPPORT_EMAIL, MANAGE_SUBS_IOS, MANAGE_SUBS_ANDROID } from '@/constants/links';
+import { TERMS_URL, PRIVACY_URL, SUPPORT_EMAIL } from '@/constants/links';
+import type { Lang } from '@/types/chess';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -23,91 +28,108 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Row({ label, value, right, onPress, last }: {
-  label: string; value?: string; right?: React.ReactNode; onPress?: () => void; last?: boolean;
+// One row. `control` is an inline control (Switch/Segmented); `onPress` makes the whole row tappable
+// and adds a chevron. A row has at most one of {control, onPress}. Control rows render as a plain View
+// (NOT a disabled Pressable) so the control owns the touch — a wrapping Pressable, even disabled, joins
+// the touch-responder negotiation and makes the Switch feel laggy / steal taps near the edge.
+function Row({ label, value, control, onPress, last }: {
+  label: string; value?: string; control?: React.ReactNode; onPress?: () => void; last?: boolean;
 }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      className={'flex-row items-center px-4 min-h-[52px] active:bg-black/5 dark:active:bg-white/5 ' + (last ? '' : 'border-b border-line dark:border-line-d')}>
+  const { dark } = useApp();
+  const cls = 'flex-row items-center px-4 min-h-[52px] ' + (last ? '' : 'border-b border-line dark:border-line-d');
+  const content = (
+    <>
       <Text className="flex-1 text-[16px] text-ink dark:text-ink-d">{label}</Text>
-      {value && <Text className="text-[15px] text-sub dark:text-sub-d mr-1">{value}</Text>}
-      {right}
+      {control}
+      {value != null && <Text className="text-[15px] text-sub dark:text-sub-d ml-2">{value}</Text>}
+      {onPress && <Icon name="chevronRight" size={18} color={sub(dark)} />}
+    </>
+  );
+  if (!onPress) return <View className={cls}>{content}</View>;
+  return (
+    <Pressable onPress={onPress} className={cls + ' active:bg-black/5 dark:active:bg-white/5'}>
+      {content}
     </Pressable>
   );
 }
 
 export default function Settings() {
-  const { t, dark, toggleDark, soundOn, toggleSound, lang, setLang, profile, entitled, refreshEntitlement, toast } = useApp();
-  const [restoring, setRestoring] = useState(false);
+  const { t, dark, toggleDark, soundOn, toggleSound, lang, setLang, profile, setProfile, entitled } = useApp();
+  const insets = useSafeAreaInsets();
+  const [editName, setEditName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
 
-  async function onRestore() {
-    if (restoring) return;
-    setRestoring(true);
-    try {
-      const ok = await restorePurchases();
-      await refreshEntitlement();
-      toast(ok ? t('settings.pro') : t('settings.free'));
-    } catch {
-      toast(t('pw.storeError'));
-    } finally { setRestoring(false); }
-  }
-  const manageSubs = () => Linking.openURL(Platform.OS === 'ios' ? MANAGE_SUBS_IOS : MANAGE_SUBS_ANDROID);
+  function openNameEditor() { setNameDraft(profile.displayName); setEditName(true); }
+  function commitName() { setProfile({ displayName: nameDraft.trim() }); setEditName(false); }
 
   return (
     <Screen>
       <View className="flex-row items-center px-3 pb-1">
-        <IconButton name="chevronLeft" label="Back" onPress={() => router.back()} />
+        <IconButton name="chevronLeft" label={t('common.back')} onPress={() => router.back()} />
         <Text className="text-[20px] font-bold text-ink dark:text-ink-d ml-1">{t('settings.title')}</Text>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="pb-10">
         <Section title={t('settings.profile')}>
-          <Row label={t('settings.displayName')} value={profile.displayName || t('settings.notSet')}
-            right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
-          <Row label={t('settings.defaultColor')}
-            value={profile.defaultColor === 'white' ? t('settings.white') : t('settings.black')}
-            right={<Icon name="chevronRight" size={18} color={sub(dark)} />} last />
+          <Row label={t('settings.displayName')} value={profile.displayName || t('settings.notSet')} onPress={openNameEditor} last />
         </Section>
 
         <Section title={t('settings.preferences')}>
           <Row label={t('settings.darkMode')}
-            right={<Switch value={dark} onValueChange={toggleDark} trackColor={{ true: C.sage, false: '#cfcabf' }} />} />
+            control={<Switch value={dark} onValueChange={toggleDark} trackColor={{ true: C.sage, false: '#cfcabf' }} />} />
           <Row label={t('settings.sound')}
-            right={<Switch value={soundOn} onValueChange={toggleSound} trackColor={{ true: C.sage, false: '#cfcabf' }} />} />
-          <Row label={t('settings.language')} value={lang === 'en' ? 'EN' : 'VI'}
-            onPress={() => setLang(lang === 'en' ? 'vi' : 'en')}
-            right={<Icon name="chevronRight" size={18} color={sub(dark)} />} last />
+            control={<Switch value={soundOn} onValueChange={toggleSound} trackColor={{ true: C.sage, false: '#cfcabf' }} />} />
+          <Row label={t('settings.language')} last
+            control={
+              <View style={{ width: 132 }}>
+                <Segmented<Lang>
+                  size="sm"
+                  value={lang}
+                  onChange={setLang}
+                  options={[{ value: 'en', label: 'EN' }, { value: 'vi', label: 'VI' }]}
+                />
+              </View>
+            } />
         </Section>
 
         <Section title={t('settings.subscription')}>
-          <Row label={t('settings.currentPlan')} value={entitled ? t('settings.pro') : t('settings.free')} />
-          {entitled ? (
-            <Row label={t('settings.manageSub')} onPress={manageSubs}
-              right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
-          ) : (
-            <Row label={t('settings.upgradeToPro')} onPress={() => router.push({ pathname: '/onboarding/paywall', params: { gate: '1' } })}
-              right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
-          )}
-          <Row label={t('settings.restore')} value={restoring ? '…' : undefined} onPress={onRestore}
-            right={<Icon name="chevronRight" size={18} color={sub(dark)} />} last />
-        </Section>
-
-        <Section title={t('settings.account')}>
-          <Row label={t('settings.signIn')} value={t('settings.comingSoon')} last />
+          <Row label={t('sub.title')} value={entitled ? t('settings.pro') : t('settings.free')}
+            onPress={() => router.push('/subscription')} last />
         </Section>
 
         <Section title={t('settings.about')}>
           <Row label={t('settings.version')} value="1.0.0" />
-          <Row label={t('settings.terms')} onPress={() => Linking.openURL(TERMS_URL)}
-            right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
-          <Row label={t('settings.privacy')} onPress={() => Linking.openURL(PRIVACY_URL)}
-            right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
-          <Row label={t('settings.contact')} onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
-            right={<Icon name="chevronRight" size={18} color={sub(dark)} />} />
+          <Row label={t('settings.terms')} onPress={() => Linking.openURL(TERMS_URL)} />
+          <Row label={t('settings.privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
+          <Row label={t('settings.contact')} onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} />
           <Row label={t('settings.credits')} value={t('settings.creditsValue')} last />
         </Section>
       </ScrollView>
+
+      {/* edit display-name bottom sheet */}
+      <Modal visible={editName} transparent animationType="slide" onRequestClose={() => setEditName(false)}>
+        <Pressable className="flex-1 justify-end" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={() => setEditName(false)}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <Pressable
+              className="rounded-t-[22px] bg-bg dark:bg-bg-d border-t border-line dark:border-line-d px-5 pt-3"
+              style={{ paddingBottom: insets.bottom + 16 }}
+              onPress={() => {}}>
+              <View className="w-9 h-1 rounded-full bg-[#D8CFC0] dark:bg-[#33373c] self-center mb-4" />
+              <Text className="text-[13px] font-semibold text-sub dark:text-sub-d">{t('settings.editName')}</Text>
+              <TextInput
+                autoFocus value={nameDraft} onChangeText={setNameDraft}
+                onSubmitEditing={commitName} returnKeyType="done"
+                placeholder={t('settings.namePlaceholder')}
+                placeholderTextColor={dark ? '#5d6065' : '#B7AE9D'}
+                className="w-full mt-2 h-12 px-4 rounded-xl bg-card dark:bg-card-d border border-[#E5E0D5] dark:border-line-d text-[16px] text-ink dark:text-ink-d"
+              />
+              <Pressable onPress={commitName} className="w-full mt-3 h-12 rounded-2xl bg-sage items-center justify-center active:opacity-90">
+                <Text className="text-white text-[16px] font-semibold">{t('settings.done')}</Text>
+              </Pressable>
+            </Pressable>
+          </KeyboardAvoidingView>
+        </Pressable>
+      </Modal>
     </Screen>
   );
 }

@@ -43,13 +43,11 @@ export function SaveGameDialog({ visible, isPosition, defaultTitle, defaults, on
   defaults?: Partial<SaveForm>;
   onSave: (form: SaveForm) => void; onCancel: () => void;
 }) {
-  const { t, profile } = useApp();
+  const { t } = useApp();
   const insets = useSafeAreaInsets();
   const [form, setForm] = useState<SaveForm>(() => ({
     title: defaultTitle || '', event: '', site: '', date: formatPGNDate(new Date()), round: '',
-    white: profile.defaultColor === 'white' ? profile.displayName : '',
-    black: profile.defaultColor === 'black' ? profile.displayName : '',
-    result: '*',
+    white: '', black: '', result: '*',
     // Values read off the scanned sheet (players/date/event/round/result) override the blanks.
     ...defaults,
   }));

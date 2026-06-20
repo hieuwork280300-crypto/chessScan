@@ -11,7 +11,6 @@ export type Result = '1-0' | '½-½' | '0-1' | '*';
 export type ScanType = 'P' | 'S'; // P = position scan, S = score-sheet scan
 export type ReviewMode = 'position' | 'sheet';
 export type Lang = 'en' | 'vi';
-export type DefaultColor = 'white' | 'black';
 
 export interface Ply {
   from: Square;
@@ -37,7 +36,6 @@ export interface MultiPVLine {
 
 export interface UserProfile {
   displayName: string;
-  defaultColor: DefaultColor;
 }
 
 export interface SavedGame {
