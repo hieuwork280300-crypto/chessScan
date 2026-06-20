@@ -180,29 +180,35 @@ export default function Quiz() {
   const cur = QUIZ[step];
   const picked = answers[step];
 
+  // Fade the NEW question in. transition() below fades the OLD one OUT first and only swaps the step
+  // once that finishes — otherwise React paints the next question at full opacity for one frame before
+  // this effect resets it, which is the flicker that made stepping feel janky.
   useEffect(() => {
     anim.setValue(0);
-    Animated.timing(anim, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(anim, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [step, anim]);
 
   function choose(i: number) { setAnswers((a) => { const n = a.slice(); n[step] = i; return n; }); }
-  function back() { if (step === 0) router.back(); else setStep((s) => s - 1); }
+  function transition(advance: () => void) {
+    Animated.timing(anim, { toValue: 0, duration: 130, easing: Easing.in(Easing.quad), useNativeDriver: true })
+      .start(({ finished }) => { if (finished) advance(); });
+  }
+  function back() { transition(() => (step === 0 ? router.back() : setStep((s) => s - 1))); }
   function cont() {
     if (picked == null) return;
-    if (step === QUIZ.length - 1) {
-      // Store the chosen option's i18n KEY per question (language-stable; re-translated downstream).
+    if (step < QUIZ.length - 1) { transition(() => setStep((s) => s + 1)); return; }
+    transition(() => {
+      // Store each answered option's i18n KEY (language-stable; re-translated downstream).
       const out: Record<string, string> = {};
       QUIZ.forEach((quizQ, i) => {
         if (quizQ.key && quizQ.options && answers[i] != null) out[quizQ.key] = quizQ.options[answers[i] as number].labelKey;
       });
       saveQuiz(out);
       router.push('/onboarding/analyzing');
-    } else {
-      setStep((s) => s + 1);
-    }
+    });
   }
 
-  const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [22, 0] });
+  const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [18, 0] });
 
   return (
     <Screen edges={{ top: true, bottom: false }}>
