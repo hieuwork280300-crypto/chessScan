@@ -101,7 +101,7 @@ export default function Camera() {
       Alert.alert(
         quota ? t('cam.quotaTitle') : t('cam.errTitle'),
         quota ? t('cam.quotaBody') : t(isSheet ? 'cam.errSheetBody' : 'cam.errBody'),
-        [{ text: 'OK' }],
+        [{ text: t('common.ok') }],
       );
     }
   }
@@ -118,7 +118,7 @@ export default function Camera() {
     } catch (e) {
       // Camera busy / interrupted (a call) / low memory: surface a retry instead of a silent no-op.
       console.warn('[camera] capture failed:', String(e));
-      Alert.alert(t('cam.errTitle'), t('cam.errBody'), [{ text: 'OK' }]);
+      Alert.alert(t('cam.errTitle'), t('cam.errBody'), [{ text: t('common.ok') }]);
     } finally {
       setBusy(false);
     }
@@ -132,7 +132,7 @@ export default function Camera() {
     } catch (e) {
       // Picker rejected (permission revoked mid-flight / provider error): show an error, not nothing.
       console.warn('[camera] gallery pick failed:', String(e));
-      Alert.alert(t('cam.errTitle'), t('cam.errBody'), [{ text: 'OK' }]);
+      Alert.alert(t('cam.errTitle'), t('cam.errBody'), [{ text: t('common.ok') }]);
       return;
     }
     if (res.canceled) return;

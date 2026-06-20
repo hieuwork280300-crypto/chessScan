@@ -17,10 +17,11 @@ import { startLive } from '@/lib/liveStore';
 import type { SavedGame } from '@/types/chess';
 
 function MiniSheetArt() {
+  const { t } = useApp();
   const rows = [['1', 'e4', 'e5'], ['2', 'Nf3', 'Nc6'], ['3', 'Bb5', '']];
   return (
     <View className="w-[72px] h-[72px] rounded-[8px] overflow-hidden bg-paper border border-paper-line">
-      <Text className="px-2 pt-1.5 text-[6px] text-paper-label font-semibold uppercase">Score sheet</Text>
+      <Text className="px-2 pt-1.5 text-[6px] text-paper-label font-semibold uppercase">{t('saved.scoreSheet')}</Text>
       {rows.map((r, i) => (
         <View key={i} className="flex-row px-2 border-t border-dashed border-paper-line">
           <Text className="w-[10px] text-[7px] text-paper-label">{r[0]}</Text>

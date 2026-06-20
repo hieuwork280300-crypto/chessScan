@@ -195,7 +195,7 @@ export default function Crop() {
       Alert.alert(
         quota ? t('cam.quotaTitle') : liveMiss ? t('live.missTitle') : t('cam.errTitle'),
         quota ? t('cam.quotaBody') : liveMiss ? t('live.missBody') : t(isSheet ? 'cam.errSheetBody' : 'cam.errBody'),
-        [{ text: 'OK' }],
+        [{ text: t('common.ok') }],
       );
     }
   }
@@ -235,7 +235,7 @@ export default function Crop() {
       }
     } catch {
       setBusy(false);
-      Alert.alert(t('cam.errTitle'), t(isSheet ? 'cam.errSheetBody' : 'cam.errBody'), [{ text: 'OK' }]);
+      Alert.alert(t('cam.errTitle'), t(isSheet ? 'cam.errSheetBody' : 'cam.errBody'), [{ text: t('common.ok') }]);
       return;
     }
 

@@ -174,9 +174,11 @@ async function geminiOnce(model: string, prompt: string, base64: string, tempera
   try {
     const res = await fetch(`${endpoint(model)}?key=${API_KEY}`, {
       method: 'POST',
-      // Send the app identity so a Google Cloud "iOS apps" / "Android apps" key restriction accepts
-      // these calls but rejects a key scraped from the binary and used elsewhere. Harmless if no
-      // such restriction is set.
+      // App-identity headers for a Google Cloud "iOS/Android apps" key restriction. NOTE: these are
+      // plain, SPOOFABLE request headers — NOT cryptographic attestation (App Check / DeviceCheck).
+      // They are only a weak deterrent: the key is embedded in the JS bundle (EXPO_PUBLIC_*) and is
+      // extractable from the .ipa, so the real protection is a hard Google Cloud QUOTA/BUDGET CAP +
+      // key rotation (set before launch). v2: proxy Gemini through a backend so no key ships at all.
       headers: {
         'Content-Type': 'application/json',
         'X-Ios-Bundle-Identifier': 'com.chessscan.app',
