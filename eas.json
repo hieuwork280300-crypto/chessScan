@@ -21,7 +21,8 @@
     "production": {
       "autoIncrement": true,
       "channel": "production",
-      "environment": "production"
+      "environment": "production",
+      "env": { "EXPO_PUBLIC_FREE_ACCESS": "0" }
     }
   },
   "submit": {

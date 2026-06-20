@@ -55,11 +55,26 @@ const STUB_ALLOWED = IS_EXPO_GO;
 // flow inside a dev build, set EXPO_PUBLIC_FORCE_PAYWALL=1 in .env and restart Metro with `-c`.
 const DEV_UNLOCK = __DEV__ && process.env.EXPO_PUBLIC_FORCE_PAYWALL !== '1';
 
+// The EAS release channel this build was made on ('testflight' | 'production' | …). expo-updates
+// exposes it; it's empty in Expo Go / unconfigured builds. Read defensively so a missing module
+// never throws at import.
+function releaseChannel(): string {
+  try {
+    return (require('expo-updates') as { channel?: string | null }).channel ?? '';
+  } catch {
+    return '';
+  }
+}
+
 // TEST BUILDS (e.g. TestFlight): a release build has DEV_UNLOCK=false, so without a configured
 // RevenueCat the paywall would BLOCK every tester (purchases throw). Set EXPO_PUBLIC_FREE_ACCESS=1
-// in the build's env to grant Pro so external testers can actually use the app. This works in
-// release too — ⚠️ MUST be unset / 0 for the real production launch (otherwise the app ships free).
-const FREE_ACCESS = process.env.EXPO_PUBLIC_FREE_ACCESS === '1';
+// in the build's env to grant Pro so external testers can actually use the app.
+//
+// SAFETY: FREE_ACCESS is HARD-DISABLED on the 'production' channel. The testflight and production EAS
+// profiles share one server-side environment, so the var can leak into a real App Store build — this
+// guard (plus the explicit EXPO_PUBLIC_FREE_ACCESS:"0" override on eas.json's production profile)
+// makes it IMPOSSIBLE for the store build to ship the paywall unlocked, regardless of env.
+const FREE_ACCESS = process.env.EXPO_PUBLIC_FREE_ACCESS === '1' && releaseChannel() !== 'production';
 const GRANT_ACCESS = DEV_UNLOCK || FREE_ACCESS;
 
 export class StoreNotConfiguredError extends Error {
