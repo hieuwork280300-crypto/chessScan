@@ -276,7 +276,9 @@ export function validateSheet(moves: SheetMove[], uncertain: number[] = [], resu
   for (const m of moves) {
     for (const side of ['w', 'b'] as const) {
       const san = side === 'w' ? m.white : m.black;
-      if (!san) continue;
+      // Skip empties AND any non-string: a malformed model field must never reach the SAN string ops
+      // below (raw.trim()), which would throw and abort the whole sheet.
+      if (typeof san !== 'string' || !san.trim()) continue;
       // Once we've hit an illegal move the position is unknown, so we can't replay further — but
       // still list the remaining recognized moves (pending) so the whole sheet stays visible.
       if (firstError !== null) {

@@ -437,9 +437,7 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
 
   // Tier 1 — one fast Gemini 3 Flash read. Most scans stop here (~6s, cheap).
   const reads: PositionResponse[] = [];
-  const __t0 = Date.now(); // TEMP DIAG (remove after #5 decision)
   const first = await callGemini(MODEL_POSITION, POSITION_PROMPT, base64, 0, POSITION_THINKING_BUDGET).catch(() => null);
-  const __tier1Ms = Date.now() - __t0; // TEMP DIAG
   if (first) reads.push(first as PositionResponse);
 
   let candidates = buildCandidates(reads);
@@ -447,35 +445,17 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
   const t1Conf = typeof t1?.read.confidence === 'number' ? t1.read.confidence : 0;
   const t1Weak = !t1 || t1.quality.whiteKings !== 1 || t1.quality.blackKings !== 1
     || t1.quality.pieceCount > 32 || t1Conf < 0.72;
-  // TEMP DIAG — which escalation trigger fired + tier-1 timing (remove after #5 decision)
-  if (__DEV__) console.log('[SCAN-DIAG] tier1', JSON.stringify({
-    tier1Ms: __tier1Ms,
-    reportedConfidence: t1?.read.confidence ?? null,
-    whiteKings: t1?.quality.whiteKings ?? null,
-    blackKings: t1?.quality.blackKings ?? null,
-    pieceCount: t1?.quality.pieceCount ?? null,
-    weak: t1Weak,
-    triggers: {
-      noRead: !t1,
-      kingCount: !!t1 && (t1.quality.whiteKings !== 1 || t1.quality.blackKings !== 1),
-      pieceCount: !!t1 && t1.quality.pieceCount > 32,
-      lowConfidence: t1Conf < 0.72,
-    },
-  }));
 
   // Tier 2 — escalate ONLY when the first read looks shaky: ONE more Flash read to cross-check and
   // surface disagreements. (We deliberately do NOT call Gemini 3 Pro here: on hard real-board photos
   // it rarely fixed the read but cost ~5× — burning money for no gain. Flash + the manual editor is
   // the better trade-off.)
   if (t1Weak) {
-    const __tEsc = Date.now(); // TEMP DIAG
     const settled = await Promise.allSettled(
       ESCALATE_TEMPS.map((temp) => callGemini(MODEL_POSITION, POSITION_PROMPT, base64, temp, POSITION_THINKING_BUDGET)),
     );
     for (const s of settled) if (s.status === 'fulfilled') reads.push(s.value as PositionResponse);
     candidates = buildCandidates(reads);
-    // TEMP DIAG — escalation cost (the sequential 2nd call) + reads collected (remove after #5 decision)
-    if (__DEV__) console.log('[SCAN-DIAG] escalation', JSON.stringify({ escalationMs: Date.now() - __tEsc, totalReads: reads.length }));
   }
 
   // The image is done with — drop the multi-MB base64 string NOW (before the vote/consensus/FEN
@@ -520,16 +500,6 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
   }
   if (!kingsOk) confidence = Math.min(confidence, 0.2);
 
-  // TEMP DIAG — total recognition wall-time + final confidence/orientation (remove after #5 decision)
-  if (__DEV__) console.log('[SCAN-DIAG] result', JSON.stringify({
-    totalMs: Date.now() - __t0,
-    reads: candidates.length,
-    escalated: reads.length > 1,
-    finalConfidence: confidence,
-    orientation: typeof best.read.orientation === 'string' ? best.read.orientation : null,
-    uncertainCount: uncertain.length,
-  }));
-
   return {
     fen: gridToFen(chosenBoard, turn),
     confidence,
@@ -565,10 +535,20 @@ export async function recognizeScoreSheet(imageUri?: string, onStage?: (s: ScanS
   base64 = '';
   if (!x || !Array.isArray(x.moves)) throw new Error('Gemini: bad sheet shape');
   const clean = (s?: string) => (typeof s === 'string' && s.trim() ? s.trim() : undefined);
+  // Coerce each move at the untrusted boundary. A single non-string field (e.g. the model emits
+  // white:4 or an object) would otherwise reach normSan(raw).trim() in validation and throw mid-scan,
+  // aborting an otherwise-readable sheet. Keep only well-formed string SANs.
+  const moves: SheetMove[] = x.moves
+    .filter((m): m is SheetMove => !!m && typeof m === 'object')
+    .map((m) => ({
+      moveNumber: typeof m.moveNumber === 'number' ? m.moveNumber : Number(m.moveNumber) || 0,
+      white: typeof m.white === 'string' ? m.white : undefined,
+      black: typeof m.black === 'string' ? m.black : undefined,
+    }));
   return {
-    moves: x.moves,
-    result: x.result,
-    uncertain: Array.isArray(x.uncertainMoves) ? x.uncertainMoves : [],
+    moves,
+    result: typeof x.result === 'string' ? x.result : undefined,
+    uncertain: Array.isArray(x.uncertainMoves) ? x.uncertainMoves.filter((n) => Number.isFinite(n)) : [],
     confidence: typeof x.confidence === 'number' ? x.confidence : 0.7,
     mock: false,
     meta: {
