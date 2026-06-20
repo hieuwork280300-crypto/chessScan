@@ -39,9 +39,11 @@ const QUIZ: Question[] = [
     { icon: 'users', labelKey: 'quiz.where.o4', descKey: 'quiz.where.o4d' },
   ] },
   { type: 'board', kickerKey: 'quiz.puzzle.k', qKey: 'quiz.puzzle.q', helpKey: 'quiz.puzzle.help',
-    fen: '6k1/5ppp/8/3q4/3B4/8/5PPP/6K1',
+    // Bishop on b3 wins the queen on d5 via the legal diagonal b3-c4-d5 (the original design had the
+    // bishop on d4, which can't move straight up to d5 — an illegal bishop move).
+    fen: '6k1/5ppp/8/3q4/8/1B6/5PPP/6K1',
     moves: [
-      { from: 'd4', to: 'd5', san: 'Bxd5', labelKey: 'quiz.puzzle.take', best: true },
+      { from: 'b3', to: 'd5', san: 'Bxd5', labelKey: 'quiz.puzzle.take', best: true },
       { from: 'g2', to: 'g3', san: 'g3', labelKey: 'quiz.puzzle.quiet', best: false },
     ],
     okKey: 'quiz.puzzle.ok', mehKey: 'quiz.puzzle.meh' },
