@@ -224,6 +224,10 @@ export default function Review() {
         // loop, and per-move alternatives are computed on demand. So skip the engine call here
         // (saves a search + lets the review loop start sooner).
         if (isSheet) return;
+        // Terminal scanned position (checkmate/stalemate): the engine prints no scored PV and the
+        // search would grind to its ~15s timeout. Resolve instantly with the known eval instead.
+        const term = terminalEval(posFen);
+        if (term !== null) { if (!cancelled) setLines([{ evalCp: term, badge: 'best', plies: [] }]); return; }
         // Skip the Lichess cloud lookup: a scanned position is almost never a famous one, so it just
         // misses (a wasted round-trip) — go straight to the local engine (native when linked).
         const res = await analyze(posFen, { multipv: 3, depth: 13, noCloud: true });

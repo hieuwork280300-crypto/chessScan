@@ -229,18 +229,25 @@ export function EngineProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={value}>
       {children}
-      <View style={{ width: 0, height: 0, position: 'absolute', opacity: 0 }} pointerEvents="none">
-        <WebView
-          ref={webRef}
-          source={{ html: HTML }}
-          originWhitelist={['*']}
-          javaScriptEnabled
-          domStorageEnabled
-          onMessage={onMessage}
-          // keep the JS context alive in background
-          androidLayerType="software"
-        />
-      </View>
+      {/* The WASM Stockfish WebView is ONLY the fallback for builds without the native module (Expo
+          Go / un-linked). On a native build it's never used by analyze(), so mounting it would just
+          spin up a second engine + WebView process and fetch ~200KB from a CDN on every cold start —
+          dead weight that raises the OOM floor. isNativeEngineAvailable() is a static NativeModule
+          check (stable for the process), so gating the mount here is safe. */}
+      {!isNativeEngineAvailable() && (
+        <View style={{ width: 0, height: 0, position: 'absolute', opacity: 0 }} pointerEvents="none">
+          <WebView
+            ref={webRef}
+            source={{ html: HTML }}
+            originWhitelist={['*']}
+            javaScriptEnabled
+            domStorageEnabled
+            onMessage={onMessage}
+            // keep the JS context alive in background
+            androidLayerType="software"
+          />
+        </View>
+      )}
     </Ctx.Provider>
   );
 }
