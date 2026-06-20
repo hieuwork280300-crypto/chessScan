@@ -9,6 +9,7 @@ import { validateSheet } from '@/lib/validation';
 import { getScan, setScan } from '@/lib/scanStore';
 import { getLive, appendLive, setLiveBase } from '@/lib/liveStore';
 import { inferMovesEitherWay } from '@/lib/liveGame';
+import { canScan, recordScan, ScanLimitError } from '@/lib/scanLimit';
 
 // Flatten a move table to an ordered SAN list (white, black, white, …) — robust to a page that
 // ends on a white-only move, so chaining pages never mis-pairs at the seam.
@@ -34,7 +35,9 @@ function pliesToMoves(plies: string[]): SheetMove[] {
 export async function processLiveScan(uri: string | undefined, onStage?: (s: ScanStage) => void, imageBase64?: string): Promise<void> {
   const live = getLive();
   if (!live) { router.replace('/live'); return; }
+  if (!(await canScan())) throw new ScanLimitError();
   const r = await recognizePosition(uri, onStage, imageBase64);
+  if (!r.mock) await recordScan();
   // First scan establishes the starting position; later scans must be a legal 1–2 ply diff.
   if (!live.currentFen) {
     setLiveBase(r.fen);
@@ -54,8 +57,10 @@ export async function processScan(
   append = false,
   imageBase64?: string,
 ): Promise<void> {
+  if (!(await canScan())) throw new ScanLimitError();
   if (isSheet) {
     const r = await recognizeScoreSheet(uri, onStage, imageBase64);
+    if (!r.mock) await recordScan();
     let moves = r.moves;
     let uncertain = r.uncertain;
     let result = r.result;
@@ -82,6 +87,7 @@ export async function processScan(
     router.replace('/confirm-sheet');
   } else {
     const r = await recognizePosition(uri, onStage, imageBase64);
+    if (!r.mock) await recordScan();
     setScan({
       mode: 'position', imageUri: uri, fen: r.fen, confidence: r.confidence,
       mock: r.mock, uncertainSquares: r.uncertainSquares, orientation: r.orientation,

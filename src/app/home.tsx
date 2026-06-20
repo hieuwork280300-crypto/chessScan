@@ -1,7 +1,7 @@
 // Home — two scan tiles + saved games rail. Ported from prototype.
 
 import { useCallback, useState } from 'react';
-import { ScrollView, Text, View, Pressable } from 'react-native';
+import { Alert, ScrollView, Text, View, Pressable } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 
 import { Screen } from '@/components/ui/Screen';
@@ -13,6 +13,7 @@ import { fenToPos } from '@/lib/board';
 import { SCAN_FEN } from '@/constants/chess';
 import { C } from '@/constants/colors';
 import { boardForGame, loadGames, openGame } from '@/lib/games';
+import { canScan } from '@/lib/scanLimit';
 import { startLive } from '@/lib/liveStore';
 import type { SavedGame } from '@/types/chess';
 
@@ -96,8 +97,10 @@ export default function Home() {
   );
 
   // Charge-first gate: a scan is a Pro feature. Unentitled users hit the paywall instead.
-  function startScan(mode: 'board' | 'sheet') {
+  async function startScan(mode: 'board' | 'sheet') {
     if (!entitled) { router.push({ pathname: '/onboarding/paywall', params: { gate: '1' } }); return; }
+    // Hidden daily fair-use cap: tell the user up front rather than after they've framed a shot.
+    if (!(await canScan())) { Alert.alert(t('scan.limitTitle'), t('scan.limitBody')); return; }
     router.push({ pathname: '/camera', params: { mode } });
   }
   function startLiveGame() {

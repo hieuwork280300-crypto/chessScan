@@ -201,11 +201,12 @@ export default function Crop() {
       clearScan();
       setBusy(false);
       console.warn('[scan] recognition failed:', String(e)); // surfaces the real cause in the Xcode/Metro console
+      const limit = (e as Error)?.name === 'ScanLimitError';
       const quota = /429|quota|exhausted/i.test(String(e));
       const liveMiss = isLive && /move not recognized/.test(String(e));
       Alert.alert(
-        quota ? t('cam.quotaTitle') : liveMiss ? t('live.missTitle') : t('cam.errTitle'),
-        quota ? t('cam.quotaBody') : liveMiss ? t('live.missBody') : t(isSheet ? 'cam.errSheetBody' : 'cam.errBody'),
+        limit ? t('scan.limitTitle') : quota ? t('cam.quotaTitle') : liveMiss ? t('live.missTitle') : t('cam.errTitle'),
+        limit ? t('scan.limitBody') : quota ? t('cam.quotaBody') : liveMiss ? t('live.missBody') : t(isSheet ? 'cam.errSheetBody' : 'cam.errBody'),
         [{ text: t('common.ok') }],
       );
     }

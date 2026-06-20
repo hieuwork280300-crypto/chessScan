@@ -14,6 +14,7 @@ const KEYS = {
   quiz: 'cs-quiz',
   crash: 'cs-last-crash',
   sound: 'cs-sound',
+  scanUsage: 'cs-scan-usage',
 } as const;
 
 export const DEFAULT_PROFILE: UserProfile = { displayName: '' };
@@ -113,6 +114,10 @@ export async function loadQuiz(): Promise<Record<string, string>> {
   return q && typeof q === 'object' && !Array.isArray(q) ? (q as Record<string, string>) : {};
 }
 export const saveQuiz = (a: Record<string, string>) => setJSON(KEYS.quiz, a);
+
+// ── Daily scan usage (fair-use cap; validated in lib/scanLimit) ──
+export const loadScanUsage = () => getJSON<unknown>(KEYS.scanUsage, null);
+export const saveScanUsage = (u: { date: string; count: number }) => setJSON(KEYS.scanUsage, u);
 
 // ── Last crash (written by the global error handler; surfaced + cleared on next launch) ──
 export const saveLastCrash = (c: CrashRecord) => setJSON(KEYS.crash, c);
