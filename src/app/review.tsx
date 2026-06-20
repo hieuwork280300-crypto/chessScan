@@ -194,7 +194,10 @@ export default function Review() {
   // Use the real scan when present (FEN for a position, recognized game for a sheet).
   const scan = useMemo(() => getScan(), []);
   const posFen = params.fen || (scan?.mode === 'position' ? scan.fen : undefined) || `${SCAN_FEN} w - - 0 1`;
-  const sheetPlies: Ply[] = (scan?.mode === 'sheet' && scan.plies?.length) ? scan.plies : GAME_PLIES;
+  // A real sheet scan uses ITS plies (never the demo game) — confirm-sheet blocks an empty scan from
+  // reaching here, so this only sees real games. The GAME_PLIES demo is used ONLY when there's no
+  // sheet scan at all (deep-linking /review?mode=sheet without scanning).
+  const sheetPlies: Ply[] = scan?.mode === 'sheet' ? (scan.plies ?? []) : GAME_PLIES;
   // The position a GAME starts from: the standard start for a score sheet, or the scanned mid-game FEN
   // for a "play forward" game (passed as params.fen). A full FEN (≥4 fields) so chess.js can load it.
   const gameStart = params.fen && params.fen.split(' ').length >= 4 ? params.fen : STARTING_FEN;

@@ -54,7 +54,10 @@ export default function ConfirmSheet() {
 
   const init = useMemo(() => {
     const s = getScan();
-    if (s?.mode === 'sheet' && s.sheetMoves?.length) return { moves: s.sheetMoves, uncertain: s.uncertainMoves ?? [] };
+    // A real sheet scan — even one that read ZERO moves (blank/illegible/wrong photo) — must NOT be
+    // replaced by the built-in demo game; that would present a game the user never played. Only a
+    // deep-link to /confirm-sheet with NO scan at all falls back to the demo.
+    if (s?.mode === 'sheet') return { moves: s.sheetMoves ?? [], uncertain: s.uncertainMoves ?? [] };
     return { moves: pliesToMoves(GAME_PLIES), uncertain: [2, 4] };
   }, []);
   // Original capture (kept in the scan store) — shown next to the read moves so the user can
@@ -328,10 +331,12 @@ export default function ConfirmSheet() {
           <Icon name="sheet" size={16} color={C.sage} />
           <Text className="text-sage text-[14px] font-semibold">{t('csheet.addPage')}</Text>
         </Pressable>
-        <PrimaryButton onPress={startReview} icon="play" disabled={hasIllegal}>
+        <PrimaryButton onPress={startReview} icon="play" disabled={hasIllegal || plies.length === 0}>
           {t('csheet.start')}
         </PrimaryButton>
-        {hasIllegal && (
+        {plies.length === 0 ? (
+          <Text className="text-center text-[12.5px] text-sub dark:text-sub-d mt-2">{t('csheet.noMoves')}</Text>
+        ) : hasIllegal ? (
           <>
             <Text className="text-center text-[12.5px] text-sub dark:text-sub-d mt-2">{t('csheet.fixFirst')}</Text>
             {plies.length > 0 && (
@@ -340,7 +345,7 @@ export default function ConfirmSheet() {
               </Pressable>
             )}
           </>
-        )}
+        ) : null}
       </View>
 
       {/* edit move */}
