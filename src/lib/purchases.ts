@@ -108,7 +108,7 @@ export const PLANS: Plan[] = [
     sub: '$3.33', subPerKey: 'pw.perMonth', oldPrice: '$129.99',
     ribbonKey: 'pw.bestValue', trialKey: 'pw.freeTrial', saveKey: 'pw.save', trialDays: 3,
   },
-  { id: 'weekly', titleKey: 'pw.weekly', price: '$4.99', perKey: 'pw.perWeek' },
+  { id: 'monthly', titleKey: 'pw.monthly', then: true, price: '$9.99', perKey: 'pw.perMonth', trialKey: 'pw.freeTrial', trialDays: 3 },
 ];
 
 export const DEFAULT_PLAN_ID = 'annual';
@@ -125,7 +125,7 @@ async function packageForPlan(planId: string): Promise<any | null> {
   const offerings = await Purchases.getOfferings();
   const offering = offerings?.current;
   if (!offering) return null;
-  if (planId === 'weekly') return offering.weekly ?? null;
+  if (planId === 'monthly') return offering.monthly ?? offering.annual ?? null;
   return offering.annual ?? offering.monthly ?? null;
 }
 

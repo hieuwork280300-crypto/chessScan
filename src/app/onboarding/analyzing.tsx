@@ -36,7 +36,7 @@ export default function Analyzing() {
     Animated.timing(pct, { toValue: 100, duration: STEP_KEYS.length * STEP_MS, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
 
     const timers = STEP_KEYS.map((_, i) => setTimeout(() => setDoneCount(i + 1), STEP_MS * (i + 1)));
-    const go = setTimeout(() => router.replace('/onboarding/paywall'), STEP_KEYS.length * STEP_MS + 500);
+    const go = setTimeout(() => router.replace('/onboarding/plan-ready'), STEP_KEYS.length * STEP_MS + 500);
 
     return () => {
       pct.removeListener(id);

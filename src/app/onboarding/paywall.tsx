@@ -1,155 +1,68 @@
-// Paywall — "Member's Edition": editorial chess-club aesthetic (Fraunces serif headline,
-// queen-glyph benefit badges, amber wax-seal on the featured plan, hairline dividers with pips).
-// Single-screen — no scrolling. Purchases via lib/purchases (stub in Expo Go). No fabricated
-// social proof: only the user's own quiz goal is reflected back.
+// Paywall — redesigned: hero, launch-offer countdown (tied to a real fixed deadline), full Pro
+// benefit list, "how the trial works" timeline, and two plans. Purchases via lib/purchases (stub in
+// Expo Go). No fabricated social proof — only honest copy. Logic (gate / entitlement / onboarding
+// done) preserved from the previous single-screen version.
 
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
-import { Icon } from '@/components/Icon';
-import { C, sub } from '@/constants/colors';
+import { Icon, type IconName } from '@/components/Icon';
+import { C, sub as subColor } from '@/constants/colors';
 import { useApp } from '@/lib/AppContext';
 import type { TFn } from '@/lib/i18n';
 import { PLANS, DEFAULT_PLAN_ID, startTrial, restorePurchases, type Plan } from '@/lib/purchases';
-import { setOnboardingDone, loadQuiz } from '@/lib/storage';
+import { setOnboardingDone } from '@/lib/storage';
 import { TERMS_URL, PRIVACY_URL } from '@/constants/links';
+import { launchCountdown } from '@/lib/funnel';
 
-// Extra tints not in the base palette — kept local since they're only used here.
-const SAGE_DEEP = '#46604f';
-const SAGE_TINT = 'rgba(92,122,107,0.10)';
-const SAGE_TINT_BORDER = 'rgba(92,122,107,0.20)';
-const SAGE_TINT_DARK = 'rgba(184,208,194,0.12)';
-const SAGE_TINT_DARK_BORDER = 'rgba(184,208,194,0.20)';
-const SAGE_ON_DARK = '#b8d0c2';
-const AMBER_DEEP = '#A87A26';
-const PAPER_EDGE = '#EadFC9';
-const LINE_DARK_HAIR = '#3A3D41';
-
-const SERIF = 'Fraunces_700Bold';
-
-// One glyph per benefit row — pulls double duty as a chess motif and a paper-stamped bullet.
-const BENEFITS: { key: string; glyph: string }[] = [
-  { key: 'pw.benefit1', glyph: '♛' },
-  { key: 'pw.benefit2', glyph: '♞' },
-  { key: 'pw.benefit3', glyph: '♜' },
-  { key: 'pw.benefit4', glyph: '♝' },
+const BENEFITS = ['pw.benefit1', 'pw.benefit2', 'pw.benefit3', 'pw.benefit4', 'pw.benefit5', 'pw.benefit6'];
+const TRIAL: { icon: IconName; tKey: string; dKey: string }[] = [
+  { icon: 'unlock', tKey: 'pw.t1t', dKey: 'pw.t1' },
+  { icon: 'bell', tKey: 'pw.t2t', dKey: 'pw.t2' },
+  { icon: 'star', tKey: 'pw.t3t', dKey: 'pw.t3' },
 ];
 
-function Divider({ dark }: { dark: boolean }) {
-  const line = dark ? LINE_DARK_HAIR : PAPER_EDGE;
-  const pip = dark ? C.amber : AMBER_DEEP;
-  return (
-    <View className="flex-row items-center" style={{ gap: 10, marginVertical: 14 }}>
-      <View style={{ flex: 1, height: 1, backgroundColor: line }} />
-      <Text style={{ color: pip, fontSize: 9, letterSpacing: 4 }}>· · ·</Text>
-      <View style={{ flex: 1, height: 1, backgroundColor: line }} />
-    </View>
-  );
-}
-
-function BenefitRow({ glyph, label, dark }: { glyph: string; label: string; dark: boolean }) {
-  return (
-    <View className="flex-row items-center" style={{ gap: 12 }}>
-      <View
-        className="items-center justify-center"
-        style={{
-          width: 34, height: 34, borderRadius: 10,
-          backgroundColor: dark ? SAGE_TINT_DARK : SAGE_TINT,
-          borderWidth: 1, borderColor: dark ? SAGE_TINT_DARK_BORDER : SAGE_TINT_BORDER,
-        }}>
-        <Text style={{ fontSize: 20, color: dark ? SAGE_ON_DARK : C.sage, lineHeight: 22 }}>{glyph}</Text>
-      </View>
-      <Text className="flex-1 text-ink dark:text-ink-d" style={{ fontSize: 14.5, lineHeight: 20, fontWeight: '500' }}>{label}</Text>
-    </View>
-  );
-}
-
 function PlanCard({ plan, selected, onPress, dark, t }: { plan: Plan; selected: boolean; onPress: () => void; dark: boolean; t: TFn }) {
-  const cardBg = selected
-    ? dark ? 'rgba(92,122,107,0.18)' : 'rgba(92,122,107,0.06)'
-    : dark ? C.cardD : C.card;
-  const borderColor = selected ? (dark ? '#7C9C8B' : C.sage) : (dark ? C.lineD : C.line);
   return (
-    <Pressable
-      onPress={onPress}
-      style={{
-        position: 'relative', borderRadius: 18, paddingHorizontal: 16,
-        paddingTop: plan.ribbonKey ? 18 : 16, paddingBottom: 16,
-        borderWidth: 1.5, borderColor, backgroundColor: cardBg,
-        ...(selected
-          ? { shadowColor: C.sage, shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 4 }
-          : {}),
-      }}>
+    <Pressable onPress={onPress}
+      className={'relative rounded-[18px] p-4 border-2 ' +
+        (selected ? 'border-sage bg-[#EEF3EF] dark:bg-[#1b241f]' : 'border-line dark:border-line-d bg-card dark:bg-card-d')}
+      style={selected ? { shadowColor: C.sage, shadowOpacity: 0.22, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } } : undefined}>
       {plan.ribbonKey && (
-        <View
-          style={{
-            position: 'absolute', top: -10, left: 16,
-            backgroundColor: SAGE_DEEP, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999,
-          }}>
-          <Text style={{ color: '#FDF6E6', fontSize: 9.5, fontWeight: '800', letterSpacing: 1.4, textTransform: 'uppercase' }}>
-            {t(plan.ribbonKey)}
-          </Text>
+        <View className="absolute -top-2.5 right-4 bg-sage px-2 py-0.5 rounded-full"
+          style={{ shadowColor: C.sage, shadowOpacity: 0.4, shadowRadius: 8 }}>
+          <Text className="text-white text-[10px] font-bold uppercase" style={{ letterSpacing: 0.4 }}>{t(plan.ribbonKey)}</Text>
         </View>
       )}
-
-      <View className="flex-row items-center" style={{ gap: 12 }}>
-        {/* radio */}
-        <View
-          className="items-center justify-center"
-          style={{
-            width: 24, height: 24, borderRadius: 12,
-            ...(selected
-              ? { backgroundColor: C.sage }
-              : { borderWidth: 1.5, borderColor: dark ? '#3a3d42' : '#D2C9B8' }),
-          }}>
-          {selected && <Icon name="check" size={14} strokeWidth={3} color={C.white} />}
+      <View className="flex-row items-center gap-3">
+        <View className={'w-6 h-6 rounded-full items-center justify-center ' + (selected ? 'bg-sage' : 'border-2 border-[#D2C9B8] dark:border-[#3a3d42]')}>
+          {selected && <Icon name="check" size={14} strokeWidth={3} color="#fff" />}
         </View>
-
-        {/* title + pricing */}
         <View className="flex-1">
-          <Text className="text-ink dark:text-ink-d" style={{ fontFamily: SERIF, fontSize: 18, letterSpacing: -0.2, marginBottom: 3 }}>
-            {t(plan.titleKey)}
-          </Text>
-          <View className="flex-row items-baseline" style={{ gap: 5, flexWrap: 'wrap' }}>
-            {plan.then && (
-              <Text className="text-sub dark:text-sub-d" style={{ fontSize: 13, fontStyle: 'italic' }}>{t('pw.then')}</Text>
-            )}
-            <Text className="text-ink dark:text-ink-d" style={{ fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
-              {plan.price}
-            </Text>
-            <Text className="text-sub dark:text-sub-d" style={{ fontSize: 13 }}>{t(plan.perKey)}</Text>
-            {plan.oldPrice && (
-              <Text className="text-sub dark:text-sub-d" style={{ fontSize: 12.5, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] }}>
-                {plan.oldPrice}
-              </Text>
-            )}
-          </View>
-          {plan.trialKey && (
-            <Text style={{ color: dark ? SAGE_ON_DARK : SAGE_DEEP, fontSize: 11.5, fontWeight: '700', marginTop: 4 }}>
-              {t(plan.trialKey)}
-            </Text>
-          )}
-        </View>
-
-        {/* aside: per-month + a clean SAVE pill */}
-        {(plan.sub || plan.saveKey) && (
-          <View className="items-end" style={{ gap: 5 }}>
-            {plan.sub && (
-              <Text className="text-ink dark:text-ink-d" style={{ fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
-                {plan.sub}
-                {plan.subPerKey && (
-                  <Text className="text-sub dark:text-sub-d" style={{ fontWeight: '400', fontSize: 12 }}>{t(plan.subPerKey)}</Text>
-                )}
-              </Text>
-            )}
-            {plan.saveKey && (
-              <View style={{ backgroundColor: C.amber, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-                <Text style={{ color: '#FFF8EC', fontSize: 10, fontWeight: '800', letterSpacing: 0.4, textTransform: 'uppercase' }}>
-                  {t(plan.saveKey)}
-                </Text>
+          <View className="flex-row items-center gap-2">
+            <Text className="text-[16px] font-bold text-ink dark:text-ink-d">{t(plan.titleKey)}</Text>
+            {plan.trialKey && (
+              <View className="bg-sage/12 dark:bg-sage/20 px-1.5 py-0.5 rounded">
+                <Text className="text-[9.5px] font-bold uppercase text-sage" style={{ letterSpacing: 0.3 }}>{t(plan.trialKey)}</Text>
               </View>
             )}
+          </View>
+          <View className="mt-1 flex-row items-baseline gap-1.5">
+            {plan.then && <Text className="text-[12.5px] text-sub dark:text-sub-d">{t('pw.then')}</Text>}
+            <Text className="text-[15px] font-bold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{plan.price}</Text>
+            <Text className="text-[12.5px] text-sub dark:text-sub-d">{t(plan.perKey)}</Text>
+            {plan.oldPrice && <Text className="text-[12.5px] text-sub dark:text-sub-d" style={{ textDecorationLine: 'line-through' }}>{plan.oldPrice}</Text>}
+          </View>
+        </View>
+        {(plan.sub || plan.saveKey) && (
+          <View className="items-end">
+            {plan.sub && (
+              <Text className="text-[13px] font-semibold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>
+                {plan.sub}{plan.subPerKey && <Text className="font-normal text-sub dark:text-sub-d">{t(plan.subPerKey)}</Text>}
+              </Text>
+            )}
+            {plan.saveKey && <Text className="text-[11px] font-bold text-sage mt-0.5">{t(plan.saveKey)}</Text>}
           </View>
         )}
       </View>
@@ -164,10 +77,8 @@ export default function Paywall() {
   const isGate = gate === '1';
   const [planId, setPlanId] = useState(DEFAULT_PLAN_ID);
   const [busy, setBusy] = useState(false);
-  // Pay off the onboarding quiz: reflect the user's own stated goal back to them (real data, not
-  // a fabricated testimonial). Hidden when there's no quiz answer (e.g. opened as a feature gate).
-  const [goal, setGoal] = useState<string | null>(null);
-  useEffect(() => { loadQuiz().then((q) => setGoal(q.goal ?? null)); }, []);
+  const [nowTs, setNowTs] = useState(Date.now());
+  useEffect(() => { const id = setInterval(() => setNowTs(Date.now()), 1000); return () => clearInterval(id); }, []);
 
   async function finishEntitled() {
     await refreshEntitlement();
@@ -183,117 +94,130 @@ export default function Paywall() {
   async function purchase() {
     if (busy) return;
     setBusy(true);
-    try {
-      if (await startTrial(planId)) await finishEntitled();
-    } catch {
-      toast(t('pw.storeError'));
-    } finally { setBusy(false); }
+    try { if (await startTrial(planId)) await finishEntitled(); }
+    catch { toast(t('pw.storeError')); }
+    finally { setBusy(false); }
   }
   async function restore() {
     if (busy) return;
     setBusy(true);
-    try {
-      if (await restorePurchases()) await finishEntitled();
-    } catch {
-      toast(t('pw.storeError'));
-    } finally { setBusy(false); }
+    try { if (await restorePurchases()) await finishEntitled(); }
+    catch { toast(t('pw.storeError')); }
+    finally { setBusy(false); }
   }
 
   const annual = planId === 'annual';
-  const cta = annual ? t('pw.ctaTrial') : t('pw.ctaContinue');
+  const titleLines = t('pw.title').split('\n');
+  const countdown = launchCountdown(nowTs);
 
   return (
-    <Screen>
+    <Screen edges={{ top: true, bottom: true }}>
       <View className="flex-row justify-end px-3 pt-1">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('common.back')}
-          onPress={dismiss}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={dismiss}
           className="w-10 h-10 items-center justify-center rounded-full active:bg-black/5 dark:active:bg-white/10">
-          <Icon name="x" size={20} color={sub(dark)} />
+          <Icon name="x" size={20} color={subColor(dark)} />
         </Pressable>
       </View>
 
-      {/* Single-screen content — flex-1 so it never scrolls. */}
-      <View className="flex-1 px-6">
-        <Text
-          className="text-center text-ink dark:text-ink-d"
-          style={{ fontFamily: SERIF, fontSize: 30, lineHeight: 34, letterSpacing: -0.4, marginTop: 8 }}>
-          {t('pw.title')}
-        </Text>
-        {goal ? (
-          <Text className="text-center" style={{ color: dark ? SAGE_ON_DARK : SAGE_DEEP, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.3, marginTop: 6 }}>
-            {t('pw.planFor', { goal: t(goal) }).toUpperCase()}
+      <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerClassName="px-6 pb-3">
+        {/* hero */}
+        <View className="items-center">
+          <View className="items-center justify-center">
+            <View pointerEvents="none" style={{ position: 'absolute', width: 150, height: 150, borderRadius: 75, backgroundColor: C.sage, opacity: 0.18 }} />
+            <View className="w-[68px] h-[68px] rounded-[20px] bg-sage items-center justify-center"
+              style={{ shadowColor: C.sage, shadowOpacity: 0.34, shadowRadius: 22, shadowOffset: { width: 0, height: 8 } }}>
+              <Text style={{ fontSize: 40, color: '#fff', lineHeight: 44 }}>♛</Text>
+            </View>
+          </View>
+          <Text className="mt-4 text-[26px] font-bold text-center text-ink dark:text-ink-d" style={{ lineHeight: 30, letterSpacing: -0.3 }}>
+            {titleLines.join('\n')}
           </Text>
-        ) : null}
-
-        <Divider dark={dark} />
-
-        <View style={{ gap: 14 }}>
-          {BENEFITS.map((b) => (
-            <BenefitRow key={b.key} glyph={b.glyph} label={t(b.key)} dark={dark} />
-          ))}
+          <Text className="mt-2 text-[14px] text-center text-sub dark:text-sub-d">{t('pw.subtitle')}</Text>
+          <View className="mt-3 flex-row items-center gap-1.5 rounded-full bg-sage/12 dark:bg-sage/20 px-3 py-1">
+            <Icon name="sparkles" size={14} color={C.sage} />
+            <Text className="text-[12.5px] font-semibold text-sage">{t('pw.poweredBy')}</Text>
+          </View>
         </View>
 
-        <Divider dark={dark} />
+        {/* launch-offer countdown (real fixed deadline; see lib/funnel) */}
+        <View className="mt-5 flex-row items-center gap-3 rounded-[16px] p-3 bg-sage"
+          style={{ shadowColor: C.sage, shadowOpacity: 0.3, shadowRadius: 22, shadowOffset: { width: 0, height: 8 } }}>
+          <View className="w-9 h-9 rounded-xl items-center justify-center" style={{ backgroundColor: 'rgba(255,255,255,0.2)' }}>
+            <Icon name="clock" size={18} color="#fff" />
+          </View>
+          <View className="flex-1">
+            <Text className="text-white text-[13.5px] font-bold">{t('pw.launchTitle')}</Text>
+            <Text className="text-white/85 text-[12px] mt-0.5">{t('pw.launchSub')}</Text>
+          </View>
+          <Text className="text-white text-[19px] font-bold" style={{ fontVariant: ['tabular-nums'], letterSpacing: -0.4 }}>{countdown}</Text>
+        </View>
 
-        <View style={{ gap: 14, marginTop: 2 }}>
+        {/* everything you get */}
+        <View className="mt-5 rounded-[18px] p-4 bg-card dark:bg-card-d border border-line dark:border-line-d">
+          <Text className="text-[14px] font-bold mb-3 text-ink dark:text-ink-d">{t('pw.included')}</Text>
+          <View className="gap-2.5">
+            {BENEFITS.map((b) => (
+              <View key={b} className="flex-row items-start gap-3">
+                <View className="w-[22px] h-[22px] rounded-full bg-sage/12 dark:bg-sage/20 items-center justify-center" style={{ marginTop: 1 }}>
+                  <Icon name="check" size={14} strokeWidth={2.5} color={C.sage} />
+                </View>
+                <Text className="flex-1 text-[14.5px] text-ink dark:text-ink-d" style={{ lineHeight: 19 }}>{t(b)}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* how the trial works */}
+        <View className="mt-6 rounded-[18px] p-4 bg-card dark:bg-card-d border border-line dark:border-line-d">
+          <Text className="text-[14px] font-bold mb-3 text-ink dark:text-ink-d">{t('pw.trialTitle')}</Text>
+          <View className="relative pl-1">
+            <View pointerEvents="none" style={{ position: 'absolute', left: 16, top: 12, bottom: 12, width: 2, backgroundColor: C.sage, opacity: 0.25 }} />
+            {TRIAL.map((s, i) => (
+              <View key={s.tKey} className={'flex-row items-start gap-3.5 ' + (i < 2 ? 'pb-4' : '')}>
+                <View className="w-[34px] h-[34px] rounded-full bg-sage items-center justify-center"
+                  style={{ shadowColor: C.sage, shadowOpacity: 0.32, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } }}>
+                  <Icon name={s.icon} size={16} strokeWidth={2} color="#fff" />
+                </View>
+                <View className="pt-0.5 flex-1">
+                  <Text className="text-[14px] font-semibold text-ink dark:text-ink-d">{t(s.tKey)}</Text>
+                  <Text className="text-[13px] mt-0.5 text-sub dark:text-sub-d" style={{ lineHeight: 18 }}>{t(s.dKey)}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* anchor + plans */}
+        <View className="mt-6 flex-row items-center justify-center gap-1.5">
+          <Icon name="sparkles" size={13} color={C.sage} />
+          <Text className="text-[12.5px] font-medium text-ink dark:text-ink-d">{t('pw.anchor')}</Text>
+        </View>
+        <View className="mt-3 gap-3">
           {PLANS.map((p) => (
-            <PlanCard
-              key={p.id}
-              plan={p}
-              selected={planId === p.id}
-              onPress={() => setPlanId(p.id)}
-              dark={dark}
-              t={t}
-            />
+            <PlanCard key={p.id} plan={p} selected={planId === p.id} onPress={() => setPlanId(p.id)} dark={dark} t={t} />
           ))}
         </View>
-      </View>
+      </ScrollView>
 
       {/* CTA + footer */}
-      <View className="px-6 pt-3 pb-6">
-        <Text
-          className="text-center text-sub dark:text-sub-d"
-          style={{ fontSize: 12, fontStyle: 'italic', marginBottom: 10 }}>
-          {t('pw.reassure')}
-        </Text>
-        <Pressable
-          onPress={purchase}
-          disabled={busy}
-          className="w-full flex-row items-center justify-center"
-          style={{
-            minHeight: 56, borderRadius: 18, backgroundColor: C.sage, gap: 10,
-            shadowColor: C.sage, shadowOpacity: 0.40, shadowRadius: 22, shadowOffset: { width: 0, height: 10 }, elevation: 6,
-            opacity: busy ? 0.85 : 1,
-          }}>
-          {busy ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <>
-              <Text style={{ color: '#fff', fontSize: 16.5, fontWeight: '700', letterSpacing: 0.1 }}>{cta}</Text>
-              <Text style={{ color: '#fff', fontSize: 17 }}>→</Text>
-            </>
-          )}
+      <View className="px-6 pt-3 border-t border-line dark:border-line-d pb-2">
+        <View className="flex-row items-center justify-center gap-1.5 mb-2.5">
+          <Icon name="check" size={14} strokeWidth={2.5} color={C.sage} />
+          <Text className="text-[12.5px] font-medium text-ink dark:text-ink-d">{t('pw.reassure')}</Text>
+        </View>
+        <Pressable onPress={purchase} disabled={busy} className="w-full flex-row items-center justify-center rounded-[18px] bg-sage active:opacity-90"
+          style={{ height: 56, opacity: busy ? 0.85 : 1, shadowColor: C.sage, shadowOpacity: 0.34, shadowRadius: 22, shadowOffset: { width: 0, height: 10 } }}>
+          {busy ? <ActivityIndicator color="#fff" /> : <Text className="text-white text-[17px] font-bold">{t('pw.ctaTrial')}</Text>}
         </Pressable>
-        <Text
-          className="text-center text-sub dark:text-sub-d"
-          style={{ fontSize: 10.5, lineHeight: 15, marginTop: 10 }}>
-          {t(annual ? 'pw.disclosureAnnual' : 'pw.disclosureWeekly')}
+        <Text className="text-center text-[10px] mt-2.5 text-sub dark:text-sub-d" style={{ lineHeight: 14 }}>
+          {t(annual ? 'pw.discTrial' : 'pw.discMonthly')}
         </Text>
-
-        <View className="flex-row items-center justify-center mt-2" style={{ gap: 8 }}>
-          <Pressable onPress={restore} hitSlop={10} className="px-1 py-1">
-            <Text className="text-sage" style={{ fontSize: 12, fontWeight: '500' }}>{t('pw.restore')}</Text>
-          </Pressable>
-          <Text className="text-sub dark:text-sub-d" style={{ fontSize: 12 }}>·</Text>
-          <Pressable onPress={() => Linking.openURL(TERMS_URL)} hitSlop={10} className="px-1 py-1">
-            <Text className="text-sage" style={{ fontSize: 12, fontWeight: '500' }}>{t('pw.terms')}</Text>
-          </Pressable>
-          <Text className="text-sub dark:text-sub-d" style={{ fontSize: 12 }}>·</Text>
-          <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} hitSlop={10} className="px-1 py-1">
-            <Text className="text-sage" style={{ fontSize: 12, fontWeight: '500' }}>{t('pw.privacy')}</Text>
-          </Pressable>
+        <View className="flex-row items-center justify-center mt-2 gap-2">
+          <Pressable onPress={restore} hitSlop={10} className="px-1 py-1"><Text className="text-sage text-[12px] font-medium">{t('pw.restore')}</Text></Pressable>
+          <Text className="text-sub dark:text-sub-d text-[12px]">·</Text>
+          <Pressable onPress={() => Linking.openURL(TERMS_URL)} hitSlop={10} className="px-1 py-1"><Text className="text-sage text-[12px] font-medium">{t('pw.terms')}</Text></Pressable>
+          <Text className="text-sub dark:text-sub-d text-[12px]">·</Text>
+          <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} hitSlop={10} className="px-1 py-1"><Text className="text-sage text-[12px] font-medium">{t('pw.privacy')}</Text></Pressable>
         </View>
       </View>
     </Screen>
