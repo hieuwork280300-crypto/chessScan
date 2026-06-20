@@ -61,7 +61,7 @@ export default function PlanReady() {
       </ScrollView>
 
       <View className="px-7 pt-3 pb-2">
-        <PrimaryButton onPress={() => router.push('/onboarding/commit')} icon="arrowRight">{t('pr.cta')}</PrimaryButton>
+        <PrimaryButton onPress={() => router.replace('/onboarding/paywall')} icon="arrowRight">{t('pr.cta')}</PrimaryButton>
       </View>
     </Screen>
   );

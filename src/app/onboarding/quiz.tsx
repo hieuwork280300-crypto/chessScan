@@ -32,12 +32,6 @@ const QUIZ: Question[] = [
     { icon: 'trendingUp', labelKey: 'quiz.level.o3', descKey: 'quiz.level.o3d' },
     { icon: 'crown', labelKey: 'quiz.level.o4', descKey: 'quiz.level.o4d' },
   ] },
-  { key: 'where', kickerKey: 'quiz.where.k', qKey: 'quiz.where.t', helpKey: 'quiz.where.s', options: [
-    { icon: 'globe', labelKey: 'quiz.where.o1', descKey: 'quiz.where.o1d' },
-    { icon: 'grid', labelKey: 'quiz.where.o2', descKey: 'quiz.where.o2d' },
-    { icon: 'trophy', labelKey: 'quiz.where.o3', descKey: 'quiz.where.o3d' },
-    { icon: 'users', labelKey: 'quiz.where.o4', descKey: 'quiz.where.o4d' },
-  ] },
   { type: 'board', kickerKey: 'quiz.puzzle.k', qKey: 'quiz.puzzle.q', helpKey: 'quiz.puzzle.help',
     // Bishop on b3 wins the queen on d5 via the legal diagonal b3-c4-d5 (the original design had the
     // bishop on d4, which can't move straight up to d5 — an illegal bishop move).
@@ -47,12 +41,6 @@ const QUIZ: Question[] = [
       { from: 'g2', to: 'g3', san: 'g3', labelKey: 'quiz.puzzle.quiet', best: false },
     ],
     okKey: 'quiz.puzzle.ok', mehKey: 'quiz.puzzle.meh' },
-  { key: 'scan', kickerKey: 'quiz.scan.k', qKey: 'quiz.scan.t', helpKey: 'quiz.scan.s', options: [
-    { icon: 'puzzle', labelKey: 'quiz.scan.o1', descKey: 'quiz.scan.o1d' },
-    { icon: 'camera', labelKey: 'quiz.scan.o2', descKey: 'quiz.scan.o2d' },
-    { icon: 'sheet', labelKey: 'quiz.scan.o3', descKey: 'quiz.scan.o3d' },
-    { icon: 'monitor', labelKey: 'quiz.scan.o4', descKey: 'quiz.scan.o4d' },
-  ] },
   { key: 'goal', kickerKey: 'quiz.goal.k', qKey: 'quiz.goal.t', helpKey: 'quiz.goal.s', options: [
     { icon: 'target', labelKey: 'quiz.goal.o1', descKey: 'quiz.goal.o1d' },
     { icon: 'rotate', labelKey: 'quiz.goal.o2', descKey: 'quiz.goal.o2d' },
