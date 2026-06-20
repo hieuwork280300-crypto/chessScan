@@ -206,6 +206,8 @@ export default function Paywall() {
     <Screen>
       <View className="flex-row justify-end px-3 pt-1">
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('common.back')}
           onPress={dismiss}
           className="w-10 h-10 items-center justify-center rounded-full active:bg-black/5 dark:active:bg-white/10">
           <Icon name="x" size={20} color={sub(dark)} />

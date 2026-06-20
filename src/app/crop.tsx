@@ -271,7 +271,7 @@ export default function Crop() {
   return (
     <View style={{ flex: 1, backgroundColor: '#0c0d0f', paddingTop: insets.top, paddingBottom: insets.bottom }}>
       <View className="flex-row items-center justify-between px-3 py-2">
-        <Pressable onPress={() => router.back()} className="w-11 h-11 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={() => router.back()} className="w-11 h-11 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}>
           <Icon name="x" size={20} color="#fff" />
         </Pressable>
         <Text className="text-white text-[15px] font-semibold">{t(isSheet ? 'crop.titleSheet' : 'crop.title')}</Text>

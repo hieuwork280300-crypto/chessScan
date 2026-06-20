@@ -2,7 +2,9 @@
 
 import { router } from 'expo-router';
 import { IconButton } from '@/components/ui/IconButton';
+import { useApp } from '@/lib/AppContext';
 
 export function SettingsButton() {
-  return <IconButton name="settings" label="Settings" onPress={() => router.push('/settings')} />;
+  const { t } = useApp();
+  return <IconButton name="settings" label={t('settings.title')} onPress={() => router.push('/settings')} />;
 }

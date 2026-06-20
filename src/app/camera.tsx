@@ -10,6 +10,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
 
 import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
@@ -70,6 +71,10 @@ export default function Camera() {
   const cameraRef = useRef<CameraView>(null);
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<ScanStage>('prepare');
+  // Release the native camera capture session whenever this screen is covered (e.g. the multi-page
+  // score-sheet flow stacks camera→confirm→camera). Without this, each stacked camera keeps a live
+  // preview surface resident — a per-page memory leak. `active` pauses the session when unfocused.
+  const focused = useIsFocused();
 
   // Camera captures (physical boards, perspective) route through the crop screen. Same for photos
   // that came from a real camera. Screenshots / digital diagrams are already flat 2D — they need
@@ -110,6 +115,10 @@ export default function Camera() {
         const sized = await prepareForCrop(photo.uri, photo.width, photo.height, isSheet);
         toCrop(sized.uri, sized.width, sized.height);
       }
+    } catch (e) {
+      // Camera busy / interrupted (a call) / low memory: surface a retry instead of a silent no-op.
+      console.warn('[camera] capture failed:', String(e));
+      Alert.alert(t('cam.errTitle'), t('cam.errBody'), [{ text: 'OK' }]);
     } finally {
       setBusy(false);
     }
@@ -117,7 +126,15 @@ export default function Camera() {
 
   async function pickGallery() {
     if (busy) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1, exif: true });
+    let res: ImagePicker.ImagePickerResult;
+    try {
+      res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1, exif: true });
+    } catch (e) {
+      // Picker rejected (permission revoked mid-flight / provider error): show an error, not nothing.
+      console.warn('[camera] gallery pick failed:', String(e));
+      Alert.alert(t('cam.errTitle'), t('cam.errBody'), [{ text: 'OK' }]);
+      return;
+    }
     if (res.canceled) return;
     const a = res.assets[0];
     if (!a?.uri) return;
@@ -163,13 +180,13 @@ export default function Camera() {
 
   return (
     <View className="flex-1 bg-[#0c0d0f]">
-      <CameraView ref={cameraRef} style={{ flex: 1 }} facing="back" />
+      <CameraView ref={cameraRef} style={{ flex: 1 }} facing="back" active={focused} />
       <View className="absolute inset-0">
         <CornerFrame />
 
         {/* top bar */}
         <View className="flex-row items-center justify-between px-3" style={{ paddingTop: insets.top + 4 }}>
-          <Pressable onPress={() => router.back()} className="w-11 h-11 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.3)' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={() => router.back()} className="w-11 h-11 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.3)' }}>
             <Icon name="x" size={20} color="#fff" />
           </Pressable>
           <View className="px-4 py-2 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}>
@@ -189,10 +206,10 @@ export default function Camera() {
 
         {/* bottom controls */}
         <View className="absolute left-0 right-0 flex-row items-center justify-around px-8" style={{ bottom: insets.bottom + 20 }}>
-          <Pressable onPress={pickGallery} className="w-12 h-12 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('cam.pickPhoto')} onPress={pickGallery} className="w-12 h-12 rounded-full items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}>
             <Icon name="image" size={22} color="#fff" />
           </Pressable>
-          <Pressable onPress={capture} className="w-[76px] h-[76px] rounded-full bg-white items-center justify-center active:opacity-80">
+          <Pressable accessibilityRole="button" accessibilityLabel={t('cam.capture')} onPress={capture} className="w-[76px] h-[76px] rounded-full bg-white items-center justify-center active:opacity-80">
             <View className="w-[62px] h-[62px] rounded-full bg-white items-center justify-center" style={{ borderWidth: 3, borderColor: '#0c0d0f' }}>
               <Icon name="camera" size={26} strokeWidth={1.75} color="#0c0d0f" />
             </View>
