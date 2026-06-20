@@ -27,6 +27,6 @@ export function IconButton({ name, onPress, label, size = 21, color, className =
 }
 
 export function DarkToggle() {
-  const { dark, toggleDark } = useApp();
-  return <IconButton name={dark ? 'sun' : 'moon'} onPress={toggleDark} label="Toggle dark mode" />;
+  const { dark, toggleDark, t } = useApp();
+  return <IconButton name={dark ? 'sun' : 'moon'} onPress={toggleDark} label={t('settings.darkMode')} />;
 }

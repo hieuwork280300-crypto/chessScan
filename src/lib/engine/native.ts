@@ -67,6 +67,7 @@ function parseInfo(line: string) {
   const si = idx('score');
   const stype = t[si + 1];
   const sval = parseInt(t[si + 2], 10);
+  if (Number.isNaN(sval)) return null; // malformed/truncated line → ignore, don't poison the eval
   // Aspiration-window probes report a provisional (lower/upper-bound) score with a partial PV; don't
   // let one trigger an early resolve — wait for the exact score at this depth.
   const bound = line.indexOf('lowerbound') >= 0 || line.indexOf('upperbound') >= 0;

@@ -228,7 +228,7 @@ export default function Play() {
     : winPct >= 60 ? { key: 'verdict.better', color: C.sage }
     : winPct >= 40 ? { key: 'verdict.equal', color: sub(dark) }
     : winPct >= 20 ? { key: 'verdict.worse', color: C.amber }
-    : { key: 'verdict.losing', color: '#C2533F' };
+    : { key: 'verdict.losing', color: C.neg };
 
   const overText = !gameOver ? '' : chess.isCheckmate()
     ? t(turn === 'w' ? 'play.blackWins' : 'play.whiteWins')
@@ -288,7 +288,7 @@ export default function Play() {
           <View className="flex-row items-center justify-center gap-2">
             <Text className="text-[12px] font-semibold uppercase text-sub dark:text-sub-d" style={{ letterSpacing: 0.6 }}>{t('gameReview.bestMove')}</Text>
             <View className="rounded-lg bg-sage px-2.5 py-1"><Text className="text-white text-[15px] font-bold" style={{ fontVariant: ['tabular-nums'] }}>{bestSan}</Text></View>
-            <Text className="text-[14px] font-bold" style={{ color: bestCp >= 0 ? C.sage : '#C2533F', fontVariant: ['tabular-nums'] }}>{analyzing ? '…' : fmtCp(bestCp)}</Text>
+            <Text className="text-[14px] font-bold" style={{ color: bestCp >= 0 ? C.sage : C.neg, fontVariant: ['tabular-nums'] }}>{analyzing ? '…' : fmtCp(bestCp)}</Text>
           </View>
           {verdict && !analyzing && (
             <View className="flex-row items-center gap-1.5 mt-1">
@@ -340,7 +340,7 @@ export default function Play() {
                 onPress={() => setPreviewIdx(i)}
                 className={'flex-row items-center gap-2.5 px-3 py-2.5 active:opacity-80 ' +
                   (i === arrowIdx ? 'bg-sage/15 ' : 'bg-card dark:bg-card-d ') + (i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : '')}>
-                <Text className="w-[44px] text-[14px] font-bold" style={{ color: l.evalCp >= 0 ? C.sage : '#C2533F', fontVariant: ['tabular-nums'] }}>{fmtCp(l.evalCp)}</Text>
+                <Text className="w-[44px] text-[14px] font-bold" style={{ color: l.evalCp >= 0 ? C.sage : C.neg, fontVariant: ['tabular-nums'] }}>{fmtCp(l.evalCp)}</Text>
                 <Text className="text-[14px] font-bold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{l.plies[0]?.san}</Text>
                 {i === 0 && <View className="bg-sage/15 px-1.5 py-0.5 rounded"><Text className="text-[10px] font-bold uppercase text-sage">BEST</Text></View>}
                 <Text numberOfLines={1} className="flex-1 text-[12px] text-sub dark:text-sub-d" style={{ fontVariant: ['tabular-nums'] }}>{l.plies.slice(1, 7).map((p) => p.san).join(' ')}</Text>

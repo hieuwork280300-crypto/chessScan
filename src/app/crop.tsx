@@ -7,6 +7,7 @@ import { ActivityIndicator, Alert, Image, PanResponder, Pressable, Text, View } 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImageManipulator from 'expo-image-manipulator';
+import * as FileSystem from 'expo-file-system/legacy';
 import Svg, { Path, Polygon } from 'react-native-svg';
 
 import { Icon } from '@/components/Icon';
@@ -49,6 +50,9 @@ export default function Crop() {
   // photo (often 12MP ≈ 48MB per bitmap) twice for display is what made dragging lag and could
   // OOM-crash the app on big captures. Falls back to the original until the resize finishes.
   const [previewUri, setPreviewUri] = useState(uri);
+  // The downscaled display copy is a cache-dir temp; track it so we can delete it on unmount instead
+  // of leaving a JPEG behind in the cache after every scan.
+  const previewTempRef = useRef<string | null>(null);
   useEffect(() => {
     if (!nat.w || nat.w <= 1500) { setPreviewUri(uri); return; }
     let alive = true;
@@ -59,11 +63,18 @@ export default function Crop() {
           [{ resize: { width: 1400 } }],
           { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG },
         );
-        if (alive) setPreviewUri(out.uri);
+        if (alive) { previewTempRef.current = out.uri; setPreviewUri(out.uri); }
+        else FileSystem.deleteAsync(out.uri, { idempotent: true }).catch(() => {});
       } catch { /* keep the original uri if the downscale fails */ }
     })();
     return () => { alive = false; };
   }, [uri, nat.w]);
+  // Best-effort: drop the downscaled preview temp when leaving the screen (display-only — the warp /
+  // recognition use the full-res `uri`, never this).
+  useEffect(() => () => {
+    const tmp = previewTempRef.current;
+    if (tmp) FileSystem.deleteAsync(tmp, { idempotent: true }).catch(() => {});
+  }, []);
 
   // Where the contained image actually draws inside the measured box.
   const [box, setBox] = useState({ w: 0, h: 0 });

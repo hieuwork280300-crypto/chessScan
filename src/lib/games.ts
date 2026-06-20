@@ -35,11 +35,16 @@ export function newGameId(): string {
   return `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
 }
 
+// Keep the persisted library bounded: all games live under one AsyncStorage key, so an unbounded
+// array means an ever-growing O(n) rewrite per save and (on Android) the single-row read ceiling.
+// 500 is far above any realistic club user's library.
+const MAX_SAVED_GAMES = 500;
+
 // Returns true if the game was persisted; false if the write failed (so the UI can warn).
 export async function addGame(g: SavedGame): Promise<boolean> {
   const games = await loadGames();
   games.unshift(g);
-  return saveGames(games);
+  return saveGames(games.slice(0, MAX_SAVED_GAMES));
 }
 
 // Returns the remaining games, plus whether the delete actually persisted.

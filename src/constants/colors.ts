@@ -10,6 +10,7 @@ export const C = {
   card: '#FFFFFF', cardD: '#1E2024',
   line: '#ECE6DC', lineD: '#2A2D31',
   boardLight: '#E8DDC8', boardDark: '#A88B6C',
+  neg: '#C2533F', // negative eval / danger red (shared by eval text, "losing" verdict, error banners)
   paper: '#FCFAF4', paperInk: '#33312b', paperLine: '#EadFC9', paperLabel: '#9a8e74',
   white: '#FFFFFF',
   // Move-quality colours (game review). FIVE clearly-distinct HUES — green / pale-green / yellow /

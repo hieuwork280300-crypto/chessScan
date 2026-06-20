@@ -159,7 +159,7 @@ function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, moverCo
                 <Text numberOfLines={1} className="flex-1 text-[12px] text-sub dark:text-sub-d" style={{ fontVariant: ['tabular-nums'] }}>
                   {l.plies.slice(1, 5).map((p) => p.san).join(' ')}
                 </Text>
-                <Text className="text-[13px] font-bold" style={{ color: cp >= 0 ? C.sage : '#C2533F', fontVariant: ['tabular-nums'] }}>{fmtCp(cp)}</Text>
+                <Text className="text-[13px] font-bold" style={{ color: cp >= 0 ? C.sage : C.neg, fontVariant: ['tabular-nums'] }}>{fmtCp(cp)}</Text>
               </Pressable>
             );
           }) : (
@@ -464,7 +464,7 @@ export default function Review() {
     : winPct >= 60 ? { key: 'verdict.better', color: C.sage }
     : winPct >= 40 ? { key: 'verdict.equal', color: sub(dark) }
     : winPct >= 20 ? { key: 'verdict.worse', color: C.amber }
-    : { key: 'verdict.losing', color: '#C2533F' };
+    : { key: 'verdict.losing', color: C.neg };
 
   function selectLine(i: number) {
     if (i !== sel) { setSel(i); setPly(0); }
@@ -549,7 +549,7 @@ export default function Review() {
           <View className="rounded-lg bg-sage px-2.5 py-1">
             <Text className="text-white text-[15px] font-bold" style={{ fontVariant: ['tabular-nums'] }}>{bestMove}</Text>
           </View>
-          <Text className="text-[14px] font-bold" style={{ color: bestCp >= 0 ? C.sage : '#C2533F', fontVariant: ['tabular-nums'] }}>
+          <Text className="text-[14px] font-bold" style={{ color: bestCp >= 0 ? C.sage : C.neg, fontVariant: ['tabular-nums'] }}>
             {analyzing ? '…' : fmtCp(bestCp)}
           </Text>
         </View>

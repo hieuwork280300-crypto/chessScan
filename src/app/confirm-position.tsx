@@ -264,12 +264,12 @@ export default function ConfirmPosition() {
           <View
             style={{
               marginTop: 16, borderRadius: 12, padding: 12, borderWidth: 1,
-              borderColor: issues.errors.length ? '#C2533F' : C.amber,
+              borderColor: issues.errors.length ? C.neg : C.amber,
               backgroundColor: issues.errors.length ? (dark ? '#3a201c' : '#FBEAE6') : (dark ? '#39331f' : '#FAF3E0'),
             }}>
             <View className="flex-row items-center gap-1.5 mb-1">
-              <Icon name="alertCircle" size={15} color={issues.errors.length ? '#C2533F' : C.amber} />
-              <Text style={{ fontSize: 13, fontWeight: '700', color: issues.errors.length ? '#C2533F' : C.amber }}>
+              <Icon name="alertCircle" size={15} color={issues.errors.length ? C.neg : C.amber} />
+              <Text style={{ fontSize: 13, fontWeight: '700', color: issues.errors.length ? C.neg : C.amber }}>
                 {issues.errors.length ? t('cpos.errBanner') : t('cpos.warnBanner')}
               </Text>
             </View>

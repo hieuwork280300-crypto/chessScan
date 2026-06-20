@@ -75,6 +75,7 @@ function parseInfo(line: string) {
   const si = idx('score');
   const stype = t[si + 1];
   const sval = parseInt(t[si + 2], 10);
+  if (Number.isNaN(sval)) return null; // malformed/truncated line → ignore, don't poison the eval
   const uci = t.slice(idx('pv') + 1);
   return { multipv, stype, sval, uci };
 }
