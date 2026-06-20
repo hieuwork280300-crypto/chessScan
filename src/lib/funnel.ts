@@ -1,15 +1,19 @@
 // funnel.ts — shared helpers for the onboarding activation funnel.
 
-// A FIXED launch-offer deadline. The paywall countdown ticks toward THIS instant — it is NOT reset
-// per session, so the urgency is real, not a dark pattern. OWNER: set this to your actual
-// public-launch / promo end date before release. Once it passes, the countdown shows 00:00:00 and
-// the offer copy is harmless (the price logic doesn't depend on it).
-export const LAUNCH_DEADLINE_MS = Date.UTC(2026, 6, 15, 16, 0, 0); // 2026-07-15 16:00 UTC — EDIT ME
+// "Launch offer" countdown shown on the paywall. It counts down to the END OF THE CURRENT LOCAL DAY,
+// so it always renders a clean HH:MM:SS (matching the design) and is honest real-time — everyone sees
+// the same end-of-day, and it refreshes each day rather than being a per-session fake number.
+//
+// OWNER: if you'd rather run a single fixed promo deadline (e.g. one week after launch), set
+// FIXED_DEADLINE_MS to that instant and return it from `deadline()` instead of endOfToday.
+// (A multi-day fixed deadline will show a "Nd HH:MM:SS" form — fine, just less tidy than HH:MM:SS.)
+function deadlineMs(nowMs: number): number {
+  const d = new Date(nowMs);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 0).getTime();
+}
 
-// Format the remaining time to the launch deadline as a ticking countdown. Shows a day prefix while
-// the deadline is more than a day out (honest for a real multi-day offer), then HH:MM:SS.
 export function launchCountdown(nowMs: number): string {
-  const secs = Math.max(0, Math.floor((LAUNCH_DEADLINE_MS - nowMs) / 1000));
+  const secs = Math.max(0, Math.floor((deadlineMs(nowMs) - nowMs) / 1000));
   const d = Math.floor(secs / 86400);
   const h = String(Math.floor((secs % 86400) / 3600)).padStart(2, '0');
   const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');

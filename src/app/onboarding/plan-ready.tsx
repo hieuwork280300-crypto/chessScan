@@ -58,6 +58,11 @@ export default function PlanReady() {
             </View>
           ))}
         </View>
+
+        <View className="mt-6 flex-row items-center justify-center gap-1.5">
+          <Icon name="sparkles" size={14} color={C.sage} />
+          <Text className="text-[12.5px] font-semibold text-sage">{t('pw.poweredBy')}</Text>
+        </View>
       </ScrollView>
 
       <View className="px-7 pt-3 pb-2">
