@@ -223,7 +223,7 @@ export default function Paywall() {
         </Text>
         {goal ? (
           <Text className="text-center" style={{ color: dark ? SAGE_ON_DARK : SAGE_DEEP, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.3, marginTop: 6 }}>
-            {t('pw.planFor', { goal }).toUpperCase()}
+            {t('pw.planFor', { goal: t(goal) }).toUpperCase()}
           </Text>
         ) : null}
 

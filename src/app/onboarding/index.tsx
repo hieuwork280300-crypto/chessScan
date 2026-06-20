@@ -5,15 +5,17 @@ import { Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
+import { useApp } from '@/lib/AppContext';
 import { C } from '@/constants/colors';
 
 const FEATURES = [
-  { emoji: '📸', title: 'Scan any position', sub: 'Photo, screenshot, or paper board → the best move in seconds.' },
-  { emoji: '📋', title: 'Scan your score sheet', sub: 'Snap a handwritten game and review it move by move.' },
-  { emoji: '🧠', title: 'Real engine analysis', sub: 'Stockfish shows the top lines and the evaluation.' },
-];
+  { emoji: '📸', titleKey: 'onb.feat1Title', subKey: 'onb.feat1Sub' },
+  { emoji: '📋', titleKey: 'onb.feat2Title', subKey: 'onb.feat2Sub' },
+  { emoji: '🧠', titleKey: 'onb.feat3Title', subKey: 'onb.feat3Sub' },
+] as const;
 
 export default function Welcome() {
+  const { t } = useApp();
   return (
     <Screen>
       <View className="flex-1 px-7 justify-center">
@@ -25,22 +27,22 @@ export default function Welcome() {
             <Text style={{ fontSize: 56, color: '#fff', marginTop: -4 }}>♛</Text>
           </View>
           <Text className="mt-5 text-ink dark:text-ink-d" style={{ fontSize: 30, fontWeight: '700' }}>Chess Scan</Text>
-          <Text className="mt-2 text-sub dark:text-sub-d text-center" style={{ fontSize: 16, lineHeight: 23, maxWidth: 300 }}>Scan any board. Get the best move in seconds.</Text>
+          <Text className="mt-2 text-sub dark:text-sub-d text-center" style={{ fontSize: 16, lineHeight: 23, maxWidth: 300 }}>{t('onb.tagline')}</Text>
         </View>
 
         {/* features */}
         <View className="gap-3 mt-9">
           {FEATURES.map((f) => (
             <View
-              key={f.title}
+              key={f.titleKey}
               className="flex-row items-center gap-3.5 p-4 rounded-[18px] bg-card dark:bg-card-d border border-line dark:border-line-d"
               style={{ shadowColor: '#3c2d14', shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 1 }}>
               <View className="w-12 h-12 rounded-2xl bg-sage/12 dark:bg-sage/20 items-center justify-center">
                 <Text style={{ fontSize: 24 }}>{f.emoji}</Text>
               </View>
               <View className="flex-1">
-                <Text className="text-[16px] font-bold text-ink dark:text-ink-d">{f.title}</Text>
-                <Text className="text-[13px] text-sub dark:text-sub-d mt-0.5" style={{ lineHeight: 18 }}>{f.sub}</Text>
+                <Text className="text-[16px] font-bold text-ink dark:text-ink-d">{t(f.titleKey)}</Text>
+                <Text className="text-[13px] text-sub dark:text-sub-d mt-0.5" style={{ lineHeight: 18 }}>{t(f.subKey)}</Text>
               </View>
             </View>
           ))}
@@ -48,7 +50,7 @@ export default function Welcome() {
       </View>
 
       <View className="px-7 pb-8">
-        <PrimaryButton onPress={() => router.push('/onboarding/quiz')} icon="arrowRight">Get Started</PrimaryButton>
+        <PrimaryButton onPress={() => router.push('/onboarding/quiz')} icon="arrowRight">{t('onb.getStarted')}</PrimaryButton>
       </View>
     </Screen>
   );

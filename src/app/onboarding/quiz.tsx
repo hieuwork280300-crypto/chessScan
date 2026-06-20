@@ -12,49 +12,51 @@ import { C } from '@/constants/colors';
 import { useApp } from '@/lib/AppContext';
 import { saveQuiz } from '@/lib/storage';
 
-interface Opt { icon: string; label: string; desc: string }
-interface Question { key: string; emoji: string; title: string; subtitle: string; options: Opt[] }
+// labelKey/descKey are i18n keys (EN+VN); labelKey is ALSO the stored answer value, so the saved
+// answer is language-stable and screens that reflect it back (analyzing, paywall) re-translate it.
+interface Opt { icon: string; labelKey: string; descKey: string }
+interface Question { key: string; emoji: string; titleKey: string; subKey: string; options: Opt[] }
 
 const QUESTIONS: Question[] = [
   {
-    key: 'level', emoji: '👋', title: "What's your chess level?", subtitle: 'This helps us personalize your experience.',
+    key: 'level', emoji: '👋', titleKey: 'quiz.level.t', subKey: 'quiz.level.s',
     options: [
-      { icon: '🌱', label: 'Complete beginner', desc: "I'm new to chess and learning the game." },
-      { icon: '♟️', label: 'I know the basics', desc: 'I know how the pieces move and the rules.' },
-      { icon: '📈', label: 'Intermediate', desc: 'I play regularly and understand basic strategies.' },
-      { icon: '👑', label: 'Advanced / Expert', desc: 'I have a strong rating and deep understanding.' },
+      { icon: '🌱', labelKey: 'quiz.level.o1', descKey: 'quiz.level.o1d' },
+      { icon: '♟️', labelKey: 'quiz.level.o2', descKey: 'quiz.level.o2d' },
+      { icon: '📈', labelKey: 'quiz.level.o3', descKey: 'quiz.level.o3d' },
+      { icon: '👑', labelKey: 'quiz.level.o4', descKey: 'quiz.level.o4d' },
     ],
   },
   {
-    key: 'where', emoji: '♟️', title: 'Where do you usually play?', subtitle: "We'll tailor your analysis to your games.",
+    key: 'where', emoji: '♟️', titleKey: 'quiz.where.t', subKey: 'quiz.where.s',
     options: [
-      { icon: '🌐', label: 'Online', desc: 'Chess.com, Lichess and other apps.' },
-      { icon: '♟️', label: 'Over the board', desc: 'Real boards at home or a club.' },
-      { icon: '🏆', label: 'In tournaments', desc: 'Rated, competitive games.' },
-      { icon: '👥', label: 'Casual with friends', desc: 'Relaxed games, just for fun.' },
+      { icon: '🌐', labelKey: 'quiz.where.o1', descKey: 'quiz.where.o1d' },
+      { icon: '♟️', labelKey: 'quiz.where.o2', descKey: 'quiz.where.o2d' },
+      { icon: '🏆', labelKey: 'quiz.where.o3', descKey: 'quiz.where.o3d' },
+      { icon: '👥', labelKey: 'quiz.where.o4', descKey: 'quiz.where.o4d' },
     ],
   },
   {
-    key: 'scan', emoji: '📸', title: 'What will you scan most?', subtitle: "We'll optimize the scanner for you.",
+    key: 'scan', emoji: '📸', titleKey: 'quiz.scan.t', subKey: 'quiz.scan.s',
     options: [
-      { icon: '🧩', label: 'Positions to solve', desc: 'Find the best move in a position.' },
-      { icon: '📷', label: 'Photos of real boards', desc: 'Snap a physical chess board.' },
-      { icon: '📝', label: 'Paper score sheets', desc: 'Digitize handwritten games.' },
-      { icon: '🖥️', label: 'Online screenshots', desc: 'Capture positions from a screen.' },
+      { icon: '🧩', labelKey: 'quiz.scan.o1', descKey: 'quiz.scan.o1d' },
+      { icon: '📷', labelKey: 'quiz.scan.o2', descKey: 'quiz.scan.o2d' },
+      { icon: '📝', labelKey: 'quiz.scan.o3', descKey: 'quiz.scan.o3d' },
+      { icon: '🖥️', labelKey: 'quiz.scan.o4', descKey: 'quiz.scan.o4d' },
     ],
   },
   {
-    key: 'goal', emoji: '🏆', title: "What's your main goal?", subtitle: "We'll focus on what matters to you.",
+    key: 'goal', emoji: '🏆', titleKey: 'quiz.goal.t', subKey: 'quiz.goal.s',
     options: [
-      { icon: '🎯', label: 'Find the best move', desc: 'Instant engine recommendations.' },
-      { icon: '🔁', label: 'Review my games', desc: 'Learn from every move you make.' },
-      { icon: '📈', label: 'Reach a higher rating', desc: 'Train and climb the ranks.' },
-      { icon: '🧠', label: 'Learn tactics & patterns', desc: 'Master key chess ideas.' },
+      { icon: '🎯', labelKey: 'quiz.goal.o1', descKey: 'quiz.goal.o1d' },
+      { icon: '🔁', labelKey: 'quiz.goal.o2', descKey: 'quiz.goal.o2d' },
+      { icon: '📈', labelKey: 'quiz.goal.o3', descKey: 'quiz.goal.o3d' },
+      { icon: '🧠', labelKey: 'quiz.goal.o4', descKey: 'quiz.goal.o4d' },
     ],
   },
 ];
 
-function Card({ opt, active, onPress, dark }: { opt: Opt; active: boolean; onPress: () => void; dark: boolean }) {
+function Card({ icon, label, desc, active, onPress, dark }: { icon: string; label: string; desc: string; active: boolean; onPress: () => void; dark: boolean }) {
   return (
     <Pressable
       onPress={onPress}
@@ -65,11 +67,11 @@ function Card({ opt, active, onPress, dark }: { opt: Opt; active: boolean; onPre
       <View
         className={'w-11 h-11 rounded-xl items-center justify-center ' +
           (active ? 'bg-white/70 dark:bg-black/20' : 'bg-sage/10 dark:bg-sage/15')}>
-        <Text style={{ fontSize: 22 }}>{opt.icon}</Text>
+        <Text style={{ fontSize: 22 }}>{icon}</Text>
       </View>
       <View className="flex-1">
-        <Text className="text-ink dark:text-ink-d" style={{ fontSize: 15, lineHeight: 19, fontWeight: '600' }}>{opt.label}</Text>
-        <Text className="text-sub dark:text-sub-d" style={{ fontSize: 12.5, lineHeight: 17, marginTop: 2 }} numberOfLines={2}>{opt.desc}</Text>
+        <Text className="text-ink dark:text-ink-d" style={{ fontSize: 15, lineHeight: 19, fontWeight: '600' }}>{label}</Text>
+        <Text className="text-sub dark:text-sub-d" style={{ fontSize: 12.5, lineHeight: 17, marginTop: 2 }} numberOfLines={2}>{desc}</Text>
       </View>
       <View
         className={'w-6 h-6 rounded-full items-center justify-center ' +
@@ -131,19 +133,19 @@ export default function Quiz() {
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 20, paddingBottom: 16 }}>
         <Animated.View style={{ opacity: anim, transform: [{ translateX }] }}>
           <Text style={{ fontSize: 30 }}>{q.emoji}</Text>
-          <Text className="mt-2 text-ink dark:text-ink-d" style={{ fontSize: 23, lineHeight: 28, fontWeight: '700' }}>{q.title}</Text>
-          <Text className="mt-1.5 text-sub dark:text-sub-d" style={{ fontSize: 14, lineHeight: 19 }}>{q.subtitle}</Text>
+          <Text className="mt-2 text-ink dark:text-ink-d" style={{ fontSize: 23, lineHeight: 28, fontWeight: '700' }}>{t(q.titleKey)}</Text>
+          <Text className="mt-1.5 text-sub dark:text-sub-d" style={{ fontSize: 14, lineHeight: 19 }}>{t(q.subKey)}</Text>
 
           <View className="mt-5" style={{ gap: 10 }}>
             {q.options.map((opt) => (
-              <Card key={opt.label} opt={opt} active={picked === opt.label} dark={dark} onPress={() => setAnswers((a) => ({ ...a, [q.key]: opt.label }))} />
+              <Card key={opt.labelKey} icon={opt.icon} label={t(opt.labelKey)} desc={t(opt.descKey)} active={picked === opt.labelKey} dark={dark} onPress={() => setAnswers((a) => ({ ...a, [q.key]: opt.labelKey }))} />
             ))}
           </View>
         </Animated.View>
       </ScrollView>
 
       <View className="px-6 pt-2" style={{ paddingBottom: 24 }}>
-        <PrimaryButton onPress={cont} disabled={!picked}>Continue</PrimaryButton>
+        <PrimaryButton onPress={cont} disabled={!picked}>{t('onb.continue')}</PrimaryButton>
       </View>
     </Screen>
   );

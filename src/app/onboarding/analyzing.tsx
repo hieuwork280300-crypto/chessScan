@@ -11,16 +11,11 @@ import { C } from '@/constants/colors';
 import { useApp } from '@/lib/AppContext';
 import { loadQuiz } from '@/lib/storage';
 
-const STEPS = [
-  'Reviewing your skill level',
-  'Tuning engine analysis depth',
-  'Personalizing recommendations',
-  'Preparing your plan',
-];
+const STEP_KEYS = ['analyzing.step1', 'analyzing.step2', 'analyzing.step3', 'analyzing.step4'] as const;
 const STEP_MS = 650;
 
 export default function Analyzing() {
-  const { dark } = useApp();
+  const { dark, t } = useApp();
   const [doneCount, setDoneCount] = useState(0);
   const [level, setLevel] = useState<string | null>(null);
   const progress = useRef(new Animated.Value(0)).current;
@@ -32,16 +27,16 @@ export default function Analyzing() {
 
     Animated.timing(progress, {
       toValue: 1,
-      duration: STEPS.length * STEP_MS,
+      duration: STEP_KEYS.length * STEP_MS,
       easing: Easing.inOut(Easing.cubic),
       useNativeDriver: false,
     }).start();
 
     const id = pct.addListener(({ value }) => setPctText(Math.round(value)));
-    Animated.timing(pct, { toValue: 100, duration: STEPS.length * STEP_MS, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
+    Animated.timing(pct, { toValue: 100, duration: STEP_KEYS.length * STEP_MS, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
 
-    const timers = STEPS.map((_, i) => setTimeout(() => setDoneCount(i + 1), STEP_MS * (i + 1)));
-    const go = setTimeout(() => router.replace('/onboarding/paywall'), STEPS.length * STEP_MS + 500);
+    const timers = STEP_KEYS.map((_, i) => setTimeout(() => setDoneCount(i + 1), STEP_MS * (i + 1)));
+    const go = setTimeout(() => router.replace('/onboarding/paywall'), STEP_KEYS.length * STEP_MS + 500);
 
     return () => {
       pct.removeListener(id);
@@ -58,11 +53,11 @@ export default function Analyzing() {
         <View className="items-center mb-10">
           <Text className="text-ink dark:text-ink-d" style={{ fontSize: 52, fontWeight: '800' }}>{pctText}%</Text>
           <Text className="mt-3 text-center text-ink dark:text-ink-d" style={{ fontSize: 22, lineHeight: 28, fontWeight: '700', maxWidth: 280 }}>
-            Building your personalized plan
+            {t('analyzing.title')}
           </Text>
           {level && (
             <Text className="mt-2 text-center text-sub dark:text-sub-d" style={{ fontSize: 14 }}>
-              Tailored for “{level}”
+              {t('analyzing.tailored', { level: t(level) })}
             </Text>
           )}
         </View>
@@ -74,7 +69,7 @@ export default function Analyzing() {
 
         {/* checklist */}
         <View className="mt-8" style={{ gap: 12, width: '100%', maxWidth: 300 }}>
-          {STEPS.map((s, i) => {
+          {STEP_KEYS.map((s, i) => {
             const done = i < doneCount;
             const active = i === doneCount;
             return (
@@ -90,7 +85,7 @@ export default function Analyzing() {
                 <Text
                   className={done || active ? 'text-ink dark:text-ink-d' : 'text-sub dark:text-sub-d'}
                   style={{ fontSize: 14.5, fontWeight: done || active ? '600' : '400' }}>
-                  {s}
+                  {t(s)}
                 </Text>
               </View>
             );
