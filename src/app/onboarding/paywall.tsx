@@ -1,9 +1,9 @@
-// Paywall — redesigned: hero, launch-offer countdown (tied to a real fixed deadline), full Pro
-// benefit list, "how the trial works" timeline, and two plans. Purchases via lib/purchases (stub in
-// Expo Go). No fabricated social proof — only honest copy. Logic (gate / entitlement / onboarding
-// done) preserved from the previous single-screen version.
+// Paywall — two HONEST scan tiers (Casual 15/day, Pro 50/day), each with its daily allowance shown
+// up front (never "unlimited"). Hero, full Pro feature list, "how the trial works" timeline, and the
+// tier cards. Purchases via lib/purchases (stub in Expo Go). Logic (gate / entitlement / onboarding
+// done) preserved.
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
@@ -14,7 +14,6 @@ import type { TFn } from '@/lib/i18n';
 import { PLANS, DEFAULT_PLAN_ID, startTrial, restorePurchases, type Plan } from '@/lib/purchases';
 import { setOnboardingDone } from '@/lib/storage';
 import { TERMS_URL, PRIVACY_URL } from '@/constants/links';
-import { launchCountdown } from '@/lib/funnel';
 
 const BENEFITS = ['pw.benefit1', 'pw.benefit2', 'pw.benefit3', 'pw.benefit4', 'pw.benefit5', 'pw.benefit6'];
 const TRIAL: { icon: IconName; tKey: string; dKey: string }[] = [
@@ -23,15 +22,14 @@ const TRIAL: { icon: IconName; tKey: string; dKey: string }[] = [
   { icon: 'star', tKey: 'pw.t3t', dKey: 'pw.t3' },
 ];
 
-function PlanCard({ plan, selected, onPress, dark, t }: { plan: Plan; selected: boolean; onPress: () => void; dark: boolean; t: TFn }) {
+function PlanCard({ plan, selected, onPress, t }: { plan: Plan; selected: boolean; onPress: () => void; t: TFn }) {
   return (
     <Pressable onPress={onPress}
       className={'relative rounded-[18px] p-4 border-2 ' +
         (selected ? 'border-sage bg-[#EEF3EF] dark:bg-[#1b241f]' : 'border-line dark:border-line-d bg-card dark:bg-card-d')}
       style={selected ? { shadowColor: C.sage, shadowOpacity: 0.22, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } } : undefined}>
       {plan.ribbonKey && (
-        <View className="absolute -top-2.5 right-4 bg-sage px-2 py-0.5 rounded-full"
-          style={{ shadowColor: C.sage, shadowOpacity: 0.4, shadowRadius: 8 }}>
+        <View className="absolute -top-2.5 right-4 bg-sage px-2 py-0.5 rounded-full" style={{ shadowColor: C.sage, shadowOpacity: 0.4, shadowRadius: 8 }}>
           <Text className="text-white text-[10px] font-bold uppercase" style={{ letterSpacing: 0.4 }}>{t(plan.ribbonKey)}</Text>
         </View>
       )}
@@ -48,23 +46,14 @@ function PlanCard({ plan, selected, onPress, dark, t }: { plan: Plan; selected: 
               </View>
             )}
           </View>
-          <View className="mt-1 flex-row items-baseline gap-1.5">
+          {/* the honest differentiator — shown clearly, never "unlimited" */}
+          <Text className="mt-1 text-[14px] font-semibold text-sage">{t('pw.scansPerDay', { n: plan.scansPerDay })}</Text>
+          <View className="mt-0.5 flex-row items-baseline gap-1.5">
             {plan.then && <Text className="text-[12.5px] text-sub dark:text-sub-d">{t('pw.then')}</Text>}
             <Text className="text-[15px] font-bold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{plan.price}</Text>
             <Text className="text-[12.5px] text-sub dark:text-sub-d">{t(plan.perKey)}</Text>
-            {plan.oldPrice && <Text className="text-[12.5px] text-sub dark:text-sub-d" style={{ textDecorationLine: 'line-through' }}>{plan.oldPrice}</Text>}
           </View>
         </View>
-        {(plan.sub || plan.saveKey) && (
-          <View className="items-end">
-            {plan.sub && (
-              <Text className="text-[13px] font-semibold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>
-                {plan.sub}{plan.subPerKey && <Text className="font-normal text-sub dark:text-sub-d">{t(plan.subPerKey)}</Text>}
-              </Text>
-            )}
-            {plan.saveKey && <Text className="text-[11px] font-bold text-sage mt-0.5">{t(plan.saveKey)}</Text>}
-          </View>
-        )}
       </View>
     </Pressable>
   );
@@ -77,8 +66,7 @@ export default function Paywall() {
   const isGate = gate === '1';
   const [planId, setPlanId] = useState(DEFAULT_PLAN_ID);
   const [busy, setBusy] = useState(false);
-  const [nowTs, setNowTs] = useState(Date.now());
-  useEffect(() => { const id = setInterval(() => setNowTs(Date.now()), 1000); return () => clearInterval(id); }, []);
+  const selected = PLANS.find((p) => p.id === planId) ?? PLANS[0];
 
   async function finishEntitled() {
     await refreshEntitlement();
@@ -106,9 +94,7 @@ export default function Paywall() {
     finally { setBusy(false); }
   }
 
-  const annual = planId === 'annual';
   const titleLines = t('pw.title').split('\n');
-  const countdown = launchCountdown(nowTs);
 
   return (
     <Screen edges={{ top: true, bottom: true }}>
@@ -139,21 +125,8 @@ export default function Paywall() {
           </View>
         </View>
 
-        {/* launch-offer countdown (real fixed deadline; see lib/funnel) */}
-        <View className="mt-5 flex-row items-center gap-3 rounded-[16px] p-3 bg-sage"
-          style={{ shadowColor: C.sage, shadowOpacity: 0.3, shadowRadius: 22, shadowOffset: { width: 0, height: 8 } }}>
-          <View className="w-9 h-9 rounded-xl items-center justify-center" style={{ backgroundColor: 'rgba(255,255,255,0.2)' }}>
-            <Icon name="clock" size={18} color="#fff" />
-          </View>
-          <View className="flex-1">
-            <Text className="text-white text-[13.5px] font-bold">{t('pw.launchTitle')}</Text>
-            <Text className="text-white/85 text-[12px] mt-0.5">{t('pw.launchSub')}</Text>
-          </View>
-          <Text className="text-white text-[19px] font-bold" style={{ fontVariant: ['tabular-nums'], letterSpacing: -0.4 }}>{countdown}</Text>
-        </View>
-
-        {/* everything you get */}
-        <View className="mt-5 rounded-[18px] p-4 bg-card dark:bg-card-d border border-line dark:border-line-d">
+        {/* everything you get (features — the per-day scan count is on the plan cards) */}
+        <View className="mt-6 rounded-[18px] p-4 bg-card dark:bg-card-d border border-line dark:border-line-d">
           <Text className="text-[14px] font-bold mb-3 text-ink dark:text-ink-d">{t('pw.included')}</Text>
           <View className="gap-2.5">
             {BENEFITS.map((b) => (
@@ -187,14 +160,11 @@ export default function Paywall() {
           </View>
         </View>
 
-        {/* anchor + plans */}
-        <View className="mt-6 flex-row items-center justify-center gap-1.5">
-          <Icon name="sparkles" size={13} color={C.sage} />
-          <Text className="text-[12.5px] font-medium text-ink dark:text-ink-d">{t('pw.anchor')}</Text>
-        </View>
-        <View className="mt-3 gap-3">
+        {/* tiers — daily scan allowance shown on each */}
+        <Text className="mt-6 mb-3 text-[14px] font-bold text-ink dark:text-ink-d">{t('pw.choosePlan')}</Text>
+        <View className="gap-3">
           {PLANS.map((p) => (
-            <PlanCard key={p.id} plan={p} selected={planId === p.id} onPress={() => setPlanId(p.id)} dark={dark} t={t} />
+            <PlanCard key={p.id} plan={p} selected={planId === p.id} onPress={() => setPlanId(p.id)} t={t} />
           ))}
         </View>
       </ScrollView>
@@ -210,7 +180,7 @@ export default function Paywall() {
           {busy ? <ActivityIndicator color="#fff" /> : <Text className="text-white text-[17px] font-bold">{t('pw.ctaTrial')}</Text>}
         </Pressable>
         <Text className="text-center text-[10px] mt-2.5 text-sub dark:text-sub-d" style={{ lineHeight: 14 }}>
-          {t(annual ? 'pw.discTrial' : 'pw.discMonthly')}
+          {t('pw.disc', { price: selected.price })}
         </Text>
         <View className="flex-row items-center justify-center mt-2 gap-2">
           <Pressable onPress={restore} hitSlop={10} className="px-1 py-1"><Text className="text-sage text-[12px] font-medium">{t('pw.restore')}</Text></Pressable>

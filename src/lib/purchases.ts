@@ -9,7 +9,7 @@
 
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
-import { loadSubscribed, setSubscribed } from '@/lib/storage';
+import { loadSubscribed, setSubscribed, saveTier } from '@/lib/storage';
 
 // RevenueCat entitlement id (configure this in the RevenueCat dashboard).
 const ENTITLEMENT_ID = 'pro';
@@ -87,31 +87,28 @@ export class StoreNotConfiguredError extends Error {
 // Label fields are i18n keys (translated in the paywall); price fields are literals shown as-is.
 export interface Plan {
   id: string;
-  titleKey: string; // i18n key for the plan name ('pw.yearly' | 'pw.weekly')
-  price: string; // headline price, e.g. '$39.99'
-  perKey: string; // i18n key for the price unit, e.g. 'pw.perYear'
+  titleKey: string; // i18n key for the plan name
+  scansPerDay: number; // honest, clearly-shown daily scan allowance for this tier
+  price: string; // headline price, e.g. '$9.99'
+  perKey: string; // i18n key for the price unit, e.g. 'pw.perMonth'
   trialDays?: number;
   then?: boolean; // prefix the price with "then" (shown after a free trial)
-  sub?: string; // secondary per-month price, e.g. '$3.33'
-  subPerKey?: string; // i18n key for the secondary unit, e.g. 'pw.perMonth'
-  oldPrice?: string; // struck-through anchor price, e.g. '$129.99'
   ribbonKey?: string; // i18n key for the corner ribbon, e.g. 'pw.bestValue'
   trialKey?: string; // i18n key for the inline trial badge
-  saveKey?: string; // i18n key for the savings badge
 }
 
-// Display fallback (used in Expo Go / before offerings load). Real prices come from the
-// store via RevenueCat offerings on a dev build.
+// Tiers are differentiated by an HONEST, clearly-stated daily scan allowance (never marketed as
+// "unlimited" — every scan is a paid API call, so the limit is real and shown up front). The numbers
+// are generous enough that a normal club player (a few scans/day) never hits them. Display fallback;
+// real prices come from RevenueCat offerings on a dev/prod build.
 export const PLANS: Plan[] = [
-  {
-    id: 'annual', titleKey: 'pw.yearly', then: true, price: '$39.99', perKey: 'pw.perYear',
-    sub: '$3.33', subPerKey: 'pw.perMonth', oldPrice: '$129.99',
-    ribbonKey: 'pw.bestValue', trialKey: 'pw.freeTrial', saveKey: 'pw.save', trialDays: 3,
-  },
-  { id: 'monthly', titleKey: 'pw.monthly', then: true, price: '$9.99', perKey: 'pw.perMonth', trialKey: 'pw.freeTrial', trialDays: 3 },
+  { id: 'casual', titleKey: 'pw.casual', scansPerDay: 15, then: true, price: '$4.99', perKey: 'pw.perMonth', trialKey: 'pw.freeTrial', trialDays: 3 },
+  { id: 'pro', titleKey: 'pw.pro', scansPerDay: 50, then: true, price: '$9.99', perKey: 'pw.perMonth', ribbonKey: 'pw.bestValue', trialKey: 'pw.freeTrial', trialDays: 3 },
 ];
 
-export const DEFAULT_PLAN_ID = 'annual';
+export const DEFAULT_PLAN_ID = 'pro';
+// Tier id → daily scan allowance. Single source of truth shared with lib/scanLimit.
+export const TIER_SCANS: Record<string, number> = { casual: 15, pro: 50 };
 
 const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -125,24 +122,30 @@ async function packageForPlan(planId: string): Promise<any | null> {
   const offerings = await Purchases.getOfferings();
   const offering = offerings?.current;
   if (!offering) return null;
-  if (planId === 'monthly') return offering.monthly ?? offering.annual ?? null;
-  return offering.annual ?? offering.monthly ?? null;
+  // Owner: name the RevenueCat packages 'casual' and 'pro' (or matching product identifiers).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const pkgs: any[] = offering.availablePackages ?? [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return pkgs.find((p: any) => p.identifier === planId) ?? pkgs[0] ?? null;
 }
 
 // Returns true if the user ends up entitled (purchased / already had it).
 export async function startTrial(planId: string): Promise<boolean> {
-  if (GRANT_ACCESS) { await setSubscribed(true); return true; }
+  if (GRANT_ACCESS) { await setSubscribed(true); saveTier(planId); return true; }
   if (!(await ensureConfigured())) {
     if (!STUB_ALLOWED) throw new StoreNotConfiguredError(); // real build w/o keys → fail loudly
     await delay(900); // Expo Go stub: simulate the StoreKit sheet
     await setSubscribed(true);
+    saveTier(planId);
     return true;
   }
   try {
     const pkg = await packageForPlan(planId);
     if (!pkg) return false;
     const { customerInfo } = await Purchases.purchasePackage(pkg);
-    return hasPro(customerInfo);
+    const ok = hasPro(customerInfo);
+    if (ok) saveTier(planId);
+    return ok;
   } catch (e) {
     // user cancelled the StoreKit sheet → not an error to surface
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

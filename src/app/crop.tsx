@@ -201,12 +201,22 @@ export default function Crop() {
       clearScan();
       setBusy(false);
       console.warn('[scan] recognition failed:', String(e)); // surfaces the real cause in the Xcode/Metro console
-      const limit = (e as Error)?.name === 'ScanLimitError';
+      const lim = e as { name?: string; canUpgrade?: boolean };
+      if (lim?.name === 'ScanLimitError') {
+        Alert.alert(
+          t('scan.limitTitle'),
+          lim.canUpgrade ? t('scan.limitUpgradeBody') : t('scan.limitBody'),
+          lim.canUpgrade
+            ? [{ text: t('scan.upgrade'), onPress: () => router.push({ pathname: '/onboarding/paywall', params: { gate: '1' } }) }, { text: t('common.ok'), style: 'cancel' }]
+            : [{ text: t('common.ok') }],
+        );
+        return;
+      }
       const quota = /429|quota|exhausted/i.test(String(e));
       const liveMiss = isLive && /move not recognized/.test(String(e));
       Alert.alert(
-        limit ? t('scan.limitTitle') : quota ? t('cam.quotaTitle') : liveMiss ? t('live.missTitle') : t('cam.errTitle'),
-        limit ? t('scan.limitBody') : quota ? t('cam.quotaBody') : liveMiss ? t('live.missBody') : t(isSheet ? 'cam.errSheetBody' : 'cam.errBody'),
+        quota ? t('cam.quotaTitle') : liveMiss ? t('live.missTitle') : t('cam.errTitle'),
+        quota ? t('cam.quotaBody') : liveMiss ? t('live.missBody') : t(isSheet ? 'cam.errSheetBody' : 'cam.errBody'),
         [{ text: t('common.ok') }],
       );
     }

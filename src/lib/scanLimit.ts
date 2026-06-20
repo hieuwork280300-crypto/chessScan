@@ -1,13 +1,13 @@
-// Hidden fair-use cap on Gemini scans per calendar day. Every scan hits the paid recognition API, so
-// this bounds the cost from a rare heavy/abusive user WITHOUT exposing a "tier" to normal users — set
-// generously so a few scans a day never come close. Counted locally (AsyncStorage), resets each day.
-//
-// 20/day sits comfortably under the per-subscriber break-even even at the conservative ~120đ/scan
-// cost estimate, while a real user (≈2–5 scans/day) never notices it.
+// Per-tier daily scan limit. Each scan is a paid Gemini API call, so each plan grants an HONEST,
+// clearly-shown number of scans per day (Casual 15 / Pro 50 — see lib/purchases). This is the real,
+// advertised limit (never marketed as "unlimited"), counted locally per calendar day and reset daily.
 
-import { loadScanUsage, saveScanUsage } from '@/lib/storage';
+import { loadScanUsage, saveScanUsage, loadTier } from '@/lib/storage';
+import { TIER_SCANS } from '@/lib/purchases';
 
-export const MAX_SCANS_PER_DAY = 20;
+// Entitled but tier unknown (e.g. a restore on a new device, or a FREE_ACCESS tester) → grant the top
+// tier's allowance. Generous and safe; billing/entitlement is decided elsewhere, this only caps cost.
+const DEFAULT_LIMIT = 50;
 
 function todayKey(): string {
   const d = new Date();
@@ -15,10 +15,18 @@ function todayKey(): string {
 }
 
 export class ScanLimitError extends Error {
-  constructor() {
+  canUpgrade: boolean;
+  constructor(canUpgrade = false) {
     super('Daily scan limit reached');
     this.name = 'ScanLimitError';
+    this.canUpgrade = canUpgrade;
   }
+}
+
+async function limitForTier(): Promise<{ limit: number; canUpgrade: boolean }> {
+  const tier = await loadTier();
+  const limit = (tier && TIER_SCANS[tier]) || DEFAULT_LIMIT;
+  return { limit, canUpgrade: tier === 'casual' }; // only the lower tier has a higher one to move to
 }
 
 // How many scans have been recorded TODAY (0 if the stored record is from another day / missing /
@@ -33,11 +41,18 @@ async function usedToday(): Promise<number> {
 }
 
 export async function scansLeftToday(): Promise<number> {
-  return Math.max(0, MAX_SCANS_PER_DAY - (await usedToday()));
+  const { limit } = await limitForTier();
+  return Math.max(0, limit - (await usedToday()));
+}
+
+// Gate state for a scan attempt: whether it's allowed, and whether an upgrade would grant more/day.
+export async function checkScan(): Promise<{ ok: boolean; canUpgrade: boolean }> {
+  const { limit, canUpgrade } = await limitForTier();
+  return { ok: (await usedToday()) < limit, canUpgrade };
 }
 
 export async function canScan(): Promise<boolean> {
-  return (await usedToday()) < MAX_SCANS_PER_DAY;
+  return (await checkScan()).ok;
 }
 
 // Count one real (non-mock) scan against today's allowance.

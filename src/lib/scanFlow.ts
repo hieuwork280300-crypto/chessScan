@@ -9,7 +9,7 @@ import { validateSheet } from '@/lib/validation';
 import { getScan, setScan } from '@/lib/scanStore';
 import { getLive, appendLive, setLiveBase } from '@/lib/liveStore';
 import { inferMovesEitherWay } from '@/lib/liveGame';
-import { canScan, recordScan, ScanLimitError } from '@/lib/scanLimit';
+import { checkScan, recordScan, ScanLimitError } from '@/lib/scanLimit';
 
 // Flatten a move table to an ordered SAN list (white, black, white, …) — robust to a page that
 // ends on a white-only move, so chaining pages never mis-pairs at the seam.
@@ -35,7 +35,8 @@ function pliesToMoves(plies: string[]): SheetMove[] {
 export async function processLiveScan(uri: string | undefined, onStage?: (s: ScanStage) => void, imageBase64?: string): Promise<void> {
   const live = getLive();
   if (!live) { router.replace('/live'); return; }
-  if (!(await canScan())) throw new ScanLimitError();
+  const gate = await checkScan();
+  if (!gate.ok) throw new ScanLimitError(gate.canUpgrade);
   const r = await recognizePosition(uri, onStage, imageBase64);
   if (!r.mock) await recordScan();
   // First scan establishes the starting position; later scans must be a legal 1–2 ply diff.
@@ -57,7 +58,8 @@ export async function processScan(
   append = false,
   imageBase64?: string,
 ): Promise<void> {
-  if (!(await canScan())) throw new ScanLimitError();
+  const gate = await checkScan();
+  if (!gate.ok) throw new ScanLimitError(gate.canUpgrade);
   if (isSheet) {
     const r = await recognizeScoreSheet(uri, onStage, imageBase64);
     if (!r.mock) await recordScan();
