@@ -1,7 +1,7 @@
 // AsyncStorage wrapper — typed getters/setters. No screen touches AsyncStorage directly.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { DefaultColor, Lang, SavedGame, UserProfile } from '@/types/chess';
+import type { Lang, SavedGame, UserProfile } from '@/types/chess';
 import type { CrashRecord } from '@/lib/crashLog';
 
 const KEYS = {
@@ -16,7 +16,7 @@ const KEYS = {
   sound: 'cs-sound',
 } as const;
 
-export const DEFAULT_PROFILE: UserProfile = { displayName: '', defaultColor: 'white' };
+export const DEFAULT_PROFILE: UserProfile = { displayName: '' };
 
 async function getJSON<T>(key: string, fallback: T): Promise<T> {
   try {
@@ -67,8 +67,10 @@ export const saveSound = (on: boolean) => AsyncStorage.setItem(KEYS.sound, on ? 
 
 // ── Profile ──
 export async function loadProfile(): Promise<UserProfile> {
-  const p = await getJSON<Partial<UserProfile>>(KEYS.profile, {});
-  return { ...DEFAULT_PROFILE, ...p };
+  const p = await getJSON<unknown>(KEYS.profile, {});
+  // Guard the spread: a non-object stored value (corruption) must not produce a malformed profile.
+  const safe = p && typeof p === 'object' && !Array.isArray(p) ? (p as Partial<UserProfile>) : {};
+  return { ...DEFAULT_PROFILE, ...safe };
 }
 export const saveProfile = (p: UserProfile) => setJSON(KEYS.profile, p);
 
@@ -83,7 +85,16 @@ export async function loadOnboardingDone(): Promise<boolean> {
 export const setOnboardingDone = () => AsyncStorage.setItem(KEYS.onboarding, '1').catch(() => {});
 
 // ── Saved games ──
-export const loadGames = () => getJSON<SavedGame[]>(KEYS.games, []);
+// Valid-but-wrong-shape JSON (a corrupt/partial write, or a legacy value) parses fine and would
+// then crash every games.map / unshift — taking down the Home AND Saved grids on every launch.
+// Normalize at the boundary: only return well-formed records, never a non-array.
+export async function loadGames(): Promise<SavedGame[]> {
+  const raw = await getJSON<unknown>(KEYS.games, []);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (g): g is SavedGame => !!g && typeof g === 'object' && typeof (g as { id?: unknown }).id === 'string',
+  );
+}
 export const saveGames = (g: SavedGame[]) => setJSON(KEYS.games, g);
 
 // ── Subscription (stub now; backed by RevenueCat later) ──
@@ -97,12 +108,13 @@ export async function loadSubscribed(): Promise<boolean> {
 export const setSubscribed = (v: boolean) => AsyncStorage.setItem(KEYS.subscribed, v ? '1' : '0').catch(() => {});
 
 // ── Onboarding quiz answers (kept for later personalization) ──
-export const loadQuiz = () => getJSON<Record<string, string>>(KEYS.quiz, {});
+export async function loadQuiz(): Promise<Record<string, string>> {
+  const q = await getJSON<unknown>(KEYS.quiz, {});
+  return q && typeof q === 'object' && !Array.isArray(q) ? (q as Record<string, string>) : {};
+}
 export const saveQuiz = (a: Record<string, string>) => setJSON(KEYS.quiz, a);
 
 // ── Last crash (written by the global error handler; surfaced + cleared on next launch) ──
 export const saveLastCrash = (c: CrashRecord) => setJSON(KEYS.crash, c);
 export const loadLastCrash = () => getJSON<CrashRecord | null>(KEYS.crash, null);
 export const clearLastCrash = () => AsyncStorage.removeItem(KEYS.crash).catch(() => {});
-
-export type { DefaultColor };

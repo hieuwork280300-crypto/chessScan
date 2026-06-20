@@ -50,13 +50,19 @@ export async function deleteGame(id: string): Promise<{ games: SavedGame[]; ok: 
 }
 
 // Board thumbnail for a saved game: final position for a sheet, the scanned FEN for a position.
+// Runs eagerly for EVERY card on the Home/Saved grids, so a single malformed ply (corrupt/legacy
+// data) must not throw — it would otherwise crash the whole grid render. Any failure → start pos.
 export function boardForGame(g: SavedGame): { pos: Position; arrow?: [string, string] } {
-  // Any game with moves → show the FINAL position, replayed from its start (standard or a scanned FEN).
-  if (g.plies && g.plies.length) {
-    const base = isValidFen(g.startFen) ? fenToPos(g.startFen as string) : fenToPos(STD_FEN);
-    const positions = computeLinePositions(base, g.plies);
-    return { pos: positions[positions.length - 1] };
+  try {
+    // Any game with moves → show the FINAL position, replayed from its start (standard or scanned FEN).
+    if (g.plies && g.plies.length) {
+      const base = isValidFen(g.startFen) ? fenToPos(g.startFen as string) : fenToPos(STD_FEN);
+      const positions = computeLinePositions(base, g.plies);
+      return { pos: positions[positions.length - 1] };
+    }
+    if (isValidFen(g.startFen)) return { pos: fenToPos(g.startFen as string) };
+  } catch {
+    /* malformed ply/FEN — fall through to the standard start position below */
   }
-  if (isValidFen(g.startFen)) return { pos: fenToPos(g.startFen as string) };
   return { pos: fenToPos(STD_FEN) };
 }
