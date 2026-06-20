@@ -29,7 +29,14 @@ function ensurePlayers(): void {
     // sound starts working with no code change.
     const core = require('expo-modules-core') as { requireOptionalNativeModule: (n: string) => unknown };
     if (!core.requireOptionalNativeModule('ExpoAudio')) { initFailed = true; return; }
-    const audio = require('expo-audio') as { createAudioPlayer: (src: number) => AudioPlayer };
+    const audio = require('expo-audio') as {
+      createAudioPlayer: (src: number) => AudioPlayer;
+      setAudioModeAsync: (mode: { playsInSilentMode?: boolean }) => Promise<void>;
+    };
+    // iOS mutes app audio when the hardware ring/silent switch is on — that's why moves were silent on
+    // a real iPhone (but audible on Android/emulator, which have no such switch). Move sounds are UI
+    // feedback, not media, so opt into playing through silent mode (same as Lichess/Chess.com).
+    audio.setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
     players = {
       move: audio.createAudioPlayer(SOURCES.move),
       capture: audio.createAudioPlayer(SOURCES.capture),

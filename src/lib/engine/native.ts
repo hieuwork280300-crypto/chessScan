@@ -26,10 +26,12 @@ interface NativeSF {
 // Same module object the library wraps — present only once the native code is linked into the build.
 const native = (NativeModules as Record<string, unknown>).ReactNativeStockfish as NativeSF | undefined;
 
-// Search threads. Conservative fixed value (RN has no portable core-count API): enough to get real
-// multi-core speedup on a phone while leaving a core for the JS/UI thread, and safe on a 4-core
-// emulator. Stockfish tolerates Threads > cores (just less efficient), so this never breaks.
-const NATIVE_THREADS = 3;
+// Search threads. iPhones have 2 performance + 4 efficiency cores; a 3rd Stockfish thread spills onto
+// a slow efficiency core — it adds heat and battery drain for almost no extra speed, and that sustained
+// 3-core load is what made the device run hot. 2 threads pins the two performance cores (where NNUE
+// search actually scales), leaves the JS/UI thread headroom, and stays safe on a 4-core emulator.
+// Stockfish tolerates Threads > cores (just less efficient), so this never breaks.
+const NATIVE_THREADS = 2;
 
 export function isNativeEngineAvailable(): boolean {
   return !!native;
@@ -186,7 +188,9 @@ export function nativeAnalyze(fen: string, opts: AnalyzeOptions = {}): Promise<E
 // Fire-and-forget; failure is harmless.
 export function nativeWarmup(): void {
   if (!native) return;
-  nativeAnalyze('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { multipv: 1, depth: 10 }).catch(() => {});
+  // depth 8 is enough to force the NNUE network to load (the point of warming up) while keeping the
+  // one-time launch CPU spike — and the heat it produced — small.
+  nativeAnalyze('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { multipv: 1, depth: 8 }).catch(() => {});
 }
 
 // Halt the current search and settle its promise (called when the consumer navigates away).

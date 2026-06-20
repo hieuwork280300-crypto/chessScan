@@ -222,7 +222,11 @@ export function EngineProvider({ children }: { children: ReactNode }) {
   // Warm the native engine once at startup (loads the NNUE network ~a few seconds) so the user's first
   // real analysis isn't slow. No-op when the native module isn't linked (falls back to WASM).
   useEffect(() => {
-    if (isNativeEngineAvailable()) nativeWarmup();
+    if (!isNativeEngineAvailable()) return;
+    // Defer the NNUE warmup so the search doesn't fight launch/onboarding rendering for the CPU — a
+    // multi-thread search during first paint is felt as launch jank + heat. 1.5s in, the UI has settled.
+    const id = setTimeout(nativeWarmup, 1500);
+    return () => clearTimeout(id);
   }, []);
 
   const value = useMemo<EngineCtx>(() => ({ ready, available, analyze, stop }), [ready, available, analyze, stop]);
