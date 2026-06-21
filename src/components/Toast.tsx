@@ -19,7 +19,9 @@ export function Toast() {
   return (
     <View
       pointerEvents="none"
-      style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 24, alignItems: 'center' }}>
+      // Sit ABOVE the bottom action bar (review/play have a ~64px button row): at +24 the toast
+      // overlapped the Save/Share/Lichess buttons, hiding them while it showed. +80 clears the bar.
+      style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 80, alignItems: 'center' }}>
       <View className="flex-row items-center gap-2 px-4 py-2.5 rounded-full bg-[#1A1A1A] dark:bg-[#33373d]">
         <Icon name="check" size={16} strokeWidth={2} color={C.sage} />
         <Text className="text-white text-[14px] font-medium">{toastMsg}</Text>
