@@ -107,6 +107,10 @@ export default function Play() {
   // Re-analyse on every new position (single search — fast like a position scan). Engine suggests for
   // whoever is to move, so it helps you both pick your move and anticipate the opponent's.
   useEffect(() => {
+    // Terminal position (checkmate / stalemate / draw) → no move to suggest. And a `go depth` on a
+    // position with no legal move never prints a scored PV, so the search would hang to its 15s timeout
+    // (a wasted ~16s wait + a misleading "analyzing" 🔥). Skip the engine entirely, like the review does.
+    if (gameOver) { setLines([]); setAnalyzing(false); setPreviewIdx(null); return; }
     let cancelled = false;
     setLines([]); setAnalyzing(true); setPreviewIdx(null);
     (async () => {
