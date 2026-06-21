@@ -9,11 +9,22 @@ import { GAME_PLIES } from '@/lib/mockData';
 import type { Ply, Square } from '@/types/chess';
 
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
+// Production routes Gemini through a Cloudflare Worker proxy (see worker/) that holds the API key
+// server-side, so NO key ships in the .ipa. When EXPO_PUBLIC_GEMINI_PROXY_URL is set we call the
+// proxy (shared X-App-Token gate, no ?key=); otherwise we fall back to a direct keyed call (handy
+// for local dev in Expo Go). Either path being available is what enables real recognition.
+const PROXY_URL = process.env.EXPO_PUBLIC_GEMINI_PROXY_URL?.replace(/\/$/, '');
+const APP_TOKEN = process.env.EXPO_PUBLIC_APP_TOKEN;
+const USE_PROXY = !!PROXY_URL;
+const CAN_RECOGNIZE = !!(PROXY_URL || API_KEY);
 // Gemini 3 Flash reads boards/handwriting markedly better than 2.5 Flash (measured: exact on a
 // clean board in ~6s at low thinking) — the edge we need on real wooden boards vs competitors.
 const MODEL_POSITION = 'gemini-3-flash-preview';
 const MODEL_SHEET = 'gemini-3-flash-preview';
-const endpoint = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+const endpoint = (model: string) =>
+  USE_PROXY
+    ? `${PROXY_URL}/v1beta/models/${model}:generateContent`
+    : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
 // Temps for the escalation re-read (a second Flash read + the Pro read run in parallel).
 const ESCALATE_TEMPS = [0.3];
@@ -172,18 +183,16 @@ async function geminiOnce(model: string, prompt: string, base64: string, tempera
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const res = await fetch(`${endpoint(model)}?key=${API_KEY}`, {
+    // Proxy path (production): no key in the request — the Worker injects it server-side; X-App-Token
+    // is the shared gate it checks. Direct path (local dev): the key rides on the URL, with spoofable
+    // app-identity headers as a weak Google Cloud key restriction. The proxy is the real protection —
+    // no Google key ships in the .ipa, and the choke point can be rate-limited / rotated server-side.
+    const url = USE_PROXY ? endpoint(model) : `${endpoint(model)}?key=${API_KEY}`;
+    const res = await fetch(url, {
       method: 'POST',
-      // App-identity headers for a Google Cloud "iOS/Android apps" key restriction. NOTE: these are
-      // plain, SPOOFABLE request headers — NOT cryptographic attestation (App Check / DeviceCheck).
-      // They are only a weak deterrent: the key is embedded in the JS bundle (EXPO_PUBLIC_*) and is
-      // extractable from the .ipa, so the real protection is a hard Google Cloud QUOTA/BUDGET CAP +
-      // key rotation (set before launch). v2: proxy Gemini through a backend so no key ships at all.
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Ios-Bundle-Identifier': 'com.chessscan.app',
-        'X-Android-Package': 'com.chessscan.app',
-      },
+      headers: USE_PROXY
+        ? { 'Content-Type': 'application/json', 'X-App-Token': APP_TOKEN ?? '' }
+        : { 'Content-Type': 'application/json', 'X-Ios-Bundle-Identifier': 'com.chessscan.app', 'X-Android-Package': 'com.chessscan.app' },
       signal: controller.signal,
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: base64 } }] }],
@@ -424,7 +433,7 @@ function buildCandidates(reads: PositionResponse[]): Candidate[] {
 }
 
 export async function recognizePosition(imageUri?: string, onStage?: (s: ScanStage) => void, preEncoded?: string): Promise<RecognizedPosition> {
-  if (!API_KEY || !imageUri) {
+  if (!CAN_RECOGNIZE || !imageUri) {
     await delay(1000);
     return { fen: `${SCAN_FEN} w - - 0 1`, confidence: 0.6, mock: true, uncertainSquares: [] };
   }
@@ -510,7 +519,7 @@ export async function recognizePosition(imageUri?: string, onStage?: (s: ScanSta
 }
 
 export async function recognizeScoreSheet(imageUri?: string, onStage?: (s: ScanStage) => void, preEncoded?: string): Promise<RecognizedSheet> {
-  if (!API_KEY || !imageUri) {
+  if (!CAN_RECOGNIZE || !imageUri) {
     await delay(1200);
     const moves: SheetMove[] = [];
     for (let i = 0; i < GAME_PLIES.length; i += 2) {

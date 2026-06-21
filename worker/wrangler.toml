@@ -1,0 +1,7 @@
+name = "chess-scan-proxy"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+# Secrets are NOT set here (they'd be committed). Set them once with:
+#   wrangler secret put GEMINI_KEY   — your Google Gemini API key
+#   wrangler secret put APP_TOKEN    — the shared token (also goes in the app .env as EXPO_PUBLIC_APP_TOKEN)
