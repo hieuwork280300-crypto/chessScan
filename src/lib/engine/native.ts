@@ -38,12 +38,18 @@ export function isNativeEngineAvailable(): boolean {
   return !!native;
 }
 
+// Per-PV data collected DURING the search — the raw `uci` move list, NOT yet a SAN ply array. We defer
+// uciPvToPlies (which builds a chess.js board and replays the moves) to settle time: running it on
+// every info line churned the JS heap hard enough to OOM Hermes over a long session, and the
+// intermediate lines get overwritten anyway. Only the final ~multipv lines ever need their plies.
+interface RawLine { evalCp: number; scoreMate?: number; uci: string[] }
+
 interface Pending {
   fen: string;
   turn: 'w' | 'b';
   multipv: number;
   depth: number;
-  lines: Map<number, MultiPVLine>;
+  lines: Map<number, RawLine>;
   resolve: (r: EngineResult) => void;
   reject: (e: unknown) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -78,6 +84,16 @@ function parseInfo(line: string) {
   return { depth, multipv, stype, sval, uci, bound };
 }
 
+// Build the public MultiPVLine[] from the raw per-PV data — computing each PV's SAN ply list HERE
+// (once, at resolve time) instead of on every info line. Used by every settle path below.
+function buildLines(p: Pending): MultiPVLine[] {
+  return [...p.lines.entries()].sort((a, b) => a[0] - b[0]).map(([, r]) => ({
+    evalCp: r.evalCp,
+    scoreMate: r.scoreMate,
+    plies: uciPvToPlies(p.fen, r.uci, 12),
+  }));
+}
+
 // Settle a search exactly once. Idempotent via the `pending === p` guard (the depth-resolve, the grace
 // timer and the timeout can all race). Tells the engine to `stop` so it doesn't keep grinding the
 // (already-answered) search in the background and pin a core.
@@ -87,8 +103,7 @@ function settle(p: Pending): void {
   if (p.grace) { clearTimeout(p.grace); p.grace = null; }
   clearTimeout(p.timer);
   send('stop'); // search is already done/answered; halt any residual work. Its bestmove is ignored.
-  const lines = [...p.lines.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
-  p.resolve({ fen: p.fen, lines, source: 'native', depth: p.depth });
+  p.resolve({ fen: p.fen, lines: buildLines(p), source: 'native', depth: p.depth });
 }
 
 // The native side batches multiple UCI lines into one event (joined by '\n') to cut bridge overhead.
@@ -115,7 +130,7 @@ function handleLine(line: string): void {
   p.lines.set(info.multipv, {
     evalCp: isMate ? (toWhiteMate(info.sval, p.turn) > 0 ? 10000 : -10000) : toWhiteCp(info.sval, p.turn),
     scoreMate: isMate ? toWhiteMate(info.sval, p.turn) : undefined,
-    plies: uciPvToPlies(p.fen, info.uci, 12),
+    uci: info.uci, // raw — plies computed once at settle (see buildLines), not per info line
   });
   // Resolve the moment the search reaches the requested depth. When the deepest requested PV
   // (multipv === requested) is reported at target depth, every line is final → settle now.
@@ -158,8 +173,7 @@ export function nativeAnalyze(fen: string, opts: AnalyzeOptions = {}): Promise<E
       const p = pending;
       if (p) { clearTimeout(p.timer); if (p.grace) clearTimeout(p.grace); pending = null; send('stop'); }
       if (p && p.lines.size) {
-        const lines = [...p.lines.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
-        resolve({ fen: p.fen, lines, source: 'native', depth: p.depth });
+        resolve({ fen: p.fen, lines: buildLines(p), source: 'native', depth: p.depth });
       } else reject(new Error('native engine timeout'));
     }, 20000);
     const wrappedResolve = (r: EngineResult) => { if (settled) return; settled = true; clearTimeout(guard); resolve(r); };
@@ -206,8 +220,5 @@ export function nativeStop(): void {
   const p = pending;
   if (p) { pending = null; clearTimeout(p.timer); if (p.grace) clearTimeout(p.grace); }
   send('stop');
-  if (p) {
-    const lines = [...p.lines.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
-    p.resolve({ fen: p.fen, lines, source: 'native', depth: p.depth });
-  }
+  if (p) p.resolve({ fen: p.fen, lines: buildLines(p), source: 'native', depth: p.depth });
 }
