@@ -56,7 +56,8 @@
           "photosPermission": "Allow Chess Scan to pick a chess photo from your library."
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,
