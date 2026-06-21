@@ -22,7 +22,7 @@ import { sharePGN } from '@/lib/share';
 import { playMoveSound } from '@/lib/sound';
 import { useEngine } from '@/lib/engine/EngineProvider';
 import { addGame, newGameId, shortDate } from '@/lib/games';
-import { STARTING_FEN } from '@/constants/chess';
+import { STARTING_FEN, ENGINE_DEPTH } from '@/constants/chess';
 import { C, ink, sub } from '@/constants/colors';
 import type { Color, Ply, Result, SavedGame, Square } from '@/types/chess';
 
@@ -111,7 +111,7 @@ export default function Play() {
     setLines([]); setAnalyzing(true); setPreviewIdx(null);
     (async () => {
       try {
-        const res = await analyze(fen, { multipv: 3, depth: 13, noCloud: true });
+        const res = await analyze(fen, { multipv: 3, depth: ENGINE_DEPTH.play, noCloud: true });
         if (cancelled || !res.lines.length) return;
         setLines(res.lines.slice(0, 3).map((l) => ({ evalCp: l.evalCp, plies: l.plies })));
       } catch { /* keep empty — board still usable */ } finally {

@@ -26,7 +26,7 @@ import { reviewGame, type GameReview, type MoveQuality } from '@/lib/gameReview'
 import { getScan } from '@/lib/scanStore';
 import { fenAtPly } from '@/lib/validation';
 import { addGame, newGameId, shortDate } from '@/lib/games';
-import { STD_FEN, STARTING_FEN, SCAN_FEN } from '@/constants/chess';
+import { STD_FEN, STARTING_FEN, SCAN_FEN, ENGINE_DEPTH } from '@/constants/chess';
 import { C, ink, sub } from '@/constants/colors';
 import type { MultiPVLine, Ply, Result, ReviewMode, SavedGame, Square } from '@/types/chess';
 
@@ -233,7 +233,7 @@ export default function Review() {
         if (term !== null) { if (!cancelled) setLines([{ evalCp: term, badge: 'best', plies: [] }]); return; }
         // Skip the Lichess cloud lookup: a scanned position is almost never a famous one, so it just
         // misses (a wasted round-trip) — go straight to the local engine (native when linked).
-        const res = await analyze(posFen, { multipv: 3, depth: 13, noCloud: true });
+        const res = await analyze(posFen, { multipv: 3, depth: ENGINE_DEPTH.scan, noCloud: true });
         if (cancelled || !res.lines.length) return;
         setLines(res.lines.slice(0, 3).map((l, i) => (i === 0 ? { ...l, badge: 'best' } : l)));
       } catch {
@@ -332,7 +332,11 @@ export default function Review() {
             // depth 11: native NNUE is strong enough to grade accurately here (no false blunders), and a
             // whole-game review is N sequential searches — a shallower-but-still-accurate depth keeps the
             // total wait down. (Position scan is a SINGLE search, so it can afford more depth.)
-            const r = await analyze(fen, { multipv: 1, depth: 11, noCloud: true });
+            // depth 11 for accurate grades. keepHash (every position after the first) keeps the engine's
+            // transposition table warm across these consecutive same-game positions — their search trees
+            // overlap heavily, so reusing the TT runs far fewer nodes. The real win is here, NOT in
+            // lowering depth (which would dumb the grading down) or throttling threads (slower).
+            const r = await analyze(fen, { multipv: 1, depth: ENGINE_DEPTH.grade, noCloud: true, keepHash: p > 0 });
             cps.push(r.lines[0]?.evalCp ?? 0);
           } catch { cps.push(0); }
         }
@@ -368,7 +372,7 @@ export default function Review() {
     let cancelled = false;
     (async () => {
       try {
-        const r = await analyze(fenAtPly(sheetPlies, safePly, gameStart), { multipv: 1, depth: 10, noCloud: true });
+        const r = await analyze(fenAtPly(sheetPlies, safePly, gameStart), { multipv: 1, depth: ENGINE_DEPTH.step, noCloud: true });
         if (cancelled) return;
         lazyRef.current.set(safePly, r.lines[0]?.evalCp ?? 0);
         setLazyTick((n) => n + 1);
@@ -394,7 +398,7 @@ export default function Review() {
     setBetterMoves(null);
     (async () => {
       try {
-        const r = await analyze(fenAtPly(sheetPlies, safePly - 1, gameStart), { multipv: 3, depth: 12, noCloud: true });
+        const r = await analyze(fenAtPly(sheetPlies, safePly - 1, gameStart), { multipv: 3, depth: ENGINE_DEPTH.better, noCloud: true });
         if (cancelled) return;
         // Drop the move actually played from the "better moves" list — it's the move being graded, so
         // listing it as an alternative to itself is nonsensical (and was happening when it landed in
@@ -656,15 +660,6 @@ export default function Review() {
           <NavBtn icon="chevronRight" label="Next" onPress={() => goPly(safePly + 1)} disabled={safePly === plies.length} />
           <NavBtn icon="skipForward" label="End" onPress={() => goPly(plies.length)} disabled={safePly === plies.length} />
         </View>
-        {/* continue playing this game from its final position (rebuilds the move list in /play) */}
-        {isSheet && sheetPlies.length > 0 && (
-          <Pressable
-            onPress={() => router.push({ pathname: '/play', params: { fen: gameStart, moves: sheetPlies.map((p) => p.san).join(','), title } })}
-            className="h-11 mt-2 rounded-2xl flex-row items-center justify-center gap-1.5 bg-sage active:opacity-90">
-            <Icon name="play" size={16} color="#FFFFFF" />
-            <Text className="text-white text-[14px] font-semibold">{t('play.resume')}</Text>
-          </Pressable>
-        )}
       </View>
 
       {/* multi-PV — with ≥2 lines the rows stretch to fill the panel evenly (no empty gap); a lone

@@ -14,6 +14,7 @@
 
 import { NativeEventEmitter, NativeModules, type EmitterSubscription } from 'react-native';
 import { sideToMove, toWhiteCp, toWhiteMate, uciPvToPlies } from '@/lib/engine/uci';
+import { searchStarted, searchEnded } from '@/lib/engine/metrics';
 import type { AnalyzeOptions, EngineResult } from '@/lib/engine/types';
 import type { MultiPVLine } from '@/types/chess';
 
@@ -133,13 +134,12 @@ function ensureStarted(): void {
   native.stockfishLoop();
   send('uci');
   // Stockfish defaults to Threads=1 / Hash=16MB — single-core and a tiny TT. On mobile (4+ cores,
-  // NNUE) the thread bump is most of the speed-up. Set both ONCE at startup; values are conservative
-  // so even a low-core device / emulator doesn't oversubscribe. Hash is 32MB on purpose: our searches
-  // are short and shallow (depth 11-13, sub-second) and `ucinewgame` clears the TT before every one,
-  // so a bigger table never fills — 32MB matches the workload while keeping the native RAM footprint
-  // (and per-search TT clear) light, which eases overall process memory pressure on older phones.
+  // NNUE) the thread bump is most of the speed-up. Set both ONCE at startup. Hash is 64MB now that the
+  // review loop keeps the TT warm across consecutive positions (opts.keepHash → no `ucinewgame`): a
+  // bigger table actually fills and gets reused, so the grading pass reruns far fewer nodes. 64MB is
+  // still a light native footprint on any modern phone.
   send('setoption name Threads value ' + NATIVE_THREADS);
-  send('setoption name Hash value 32');
+  send('setoption name Hash value 64');
   send('isready');
 }
 
@@ -147,7 +147,8 @@ export function nativeAnalyze(fen: string, opts: AnalyzeOptions = {}): Promise<E
   const multipv = opts.multipv ?? 3;
   const depth = opts.depth ?? 14;
   ensureStarted();
-  return new Promise<EngineResult>((resolve, reject) => {
+  const startedAt = searchStarted(); // dev-metrics counter (active/total/last-ms) for the heat overlay
+  const promise = new Promise<EngineResult>((resolve, reject) => {
     let settled = false;
     // Overall guard. The first search after launch pays a one-time NNUE-load cost (a few seconds), so
     // this is generous; warm searches resolve in well under a second via depth-resolve.
@@ -174,7 +175,10 @@ export function nativeAnalyze(fen: string, opts: AnalyzeOptions = {}): Promise<E
         else { pending = null; if (p.grace) clearTimeout(p.grace); send('stop'); wrappedReject(new Error('native depth timeout')); }
       }, 15000);
       pending = { fen, turn, multipv, depth, lines: new Map(), resolve: wrappedResolve, reject: wrappedReject, timer, grace: null, startedAt: Date.now() };
-      send('ucinewgame');
+      // `ucinewgame` clears the transposition table. Skip it when keepHash is set (review loop, after
+      // the first position) so the TT stays warm across consecutive same-game positions — the single
+      // biggest speed-up for grading, with no change to depth or result.
+      if (!opts.keepHash) send('ucinewgame');
       send('setoption name MultiPV value ' + multipv);
       send('position fen ' + fen);
       send('go depth ' + depth);
@@ -182,6 +186,10 @@ export function nativeAnalyze(fen: string, opts: AnalyzeOptions = {}): Promise<E
     if (ready) run();
     else queue.push(run);
   });
+  // Record the search end on EVERY settle path (resolve / reject / timeout). Both handlers swallow so
+  // this never adds an unhandled rejection — the caller still gets the original promise to handle.
+  promise.then(() => searchEnded(startedAt), () => searchEnded(startedAt));
+  return promise;
 }
 
 // Warm the engine once (forces the NNUE network to load) so the first user-facing search isn't slow.
