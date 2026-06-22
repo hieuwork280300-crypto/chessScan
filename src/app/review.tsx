@@ -7,7 +7,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { Screen } from '@/components/ui/Screen';
-import { IconButton } from '@/components/ui/IconButton';
 import { SettingsButton } from '@/components/ui/SettingsButton';
 import { Board } from '@/components/Board';
 import { EvalBar } from '@/components/EvalBar';
@@ -517,12 +516,27 @@ export default function Review() {
     if (router.canDismiss()) router.dismissAll();
     router.push({ pathname: '/camera', params: { mode: scanMode } });
   }
+  // Review is a terminal/result screen: the leading nav goes straight Home (both flows), dismissing the
+  // whole capture funnel beneath it. Explicit so it's reliable from any entry (scan funnel, saved game).
+  function goHome() {
+    if (router.canDismiss()) router.dismissAll();
+    else router.replace('/home');
+  }
 
   return (
     <Screen edges={{ top: true, bottom: false }}>
       {/* header */}
       <View className="flex-row items-center justify-between px-2 gap-1">
-        <IconButton name="chevronLeft" label={t('common.back')} onPress={() => router.back()} />
+        <Pressable
+          onPress={goHome}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.home')}
+          hitSlop={8}
+          className="flex-row items-center h-11 pr-2 rounded-full active:bg-black/5 dark:active:bg-white/10"
+        >
+          <Icon name="chevronLeft" size={22} color={ink(dark)} />
+          <Text className="text-[15px] font-medium text-ink dark:text-ink-d">{t('common.home')}</Text>
+        </Pressable>
         {editing ? (
           <TextInput
             autoFocus value={title} onChangeText={setTitle}

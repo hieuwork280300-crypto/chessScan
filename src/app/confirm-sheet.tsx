@@ -207,8 +207,10 @@ export default function ConfirmSheet() {
   // review everything up to it instead of being blocked on the whole game.
   function startReview() {
     patchScan({ plies, cells });
-    // NOT collapsing the funnel here (unlike the position flow): sheet review has no explicit Edit
-    // button, so Back → confirm-sheet is the only way to fix a misread move. Keep that path.
+    // Collapse the capture funnel (camera → crop → confirm) so the review result sits directly on Home
+    // — review's Home button then returns straight Home, same as the position flow. Moves are already
+    // edited/validated on THIS screen, so the user never needs to come back here from review.
+    if (router.canDismiss()) router.dismissAll();
     router.push({ pathname: '/review', params: { mode: 'sheet' } });
   }
   // Multi-page: persist the current (possibly edited) moves, then scan another page that gets
