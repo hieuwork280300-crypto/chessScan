@@ -316,6 +316,7 @@ export default function Review() {
     let cancelled = false;
     reviewingRef.current = true;
     setGameEvals(null); setGameReview(null); setReviewPct(0);
+    const startWhite = gameStart.split(' ')[1] !== 'b'; // ply 0 is White unless the start has Black to move
     (async () => {
       const cps: number[] = [];
       for (let p = 0; p <= sheetPlies.length; p++) {
@@ -345,12 +346,12 @@ export default function Review() {
         // so the review feels responsive — colours and counts fill in move-by-move while it works.
         if (p % 2 === 1 || p === sheetPlies.length) {
           setGameEvals([...cps]);
-          setGameReview(reviewGame(sheetPlies, cps.map((cp) => ({ cp }))));
+          setGameReview(reviewGame(sheetPlies, cps.map((cp) => ({ cp })), startWhite));
         }
       }
       reviewingRef.current = false;
       if (cancelled) return;
-      const review = reviewGame(sheetPlies, cps.map((cp) => ({ cp })));
+      const review = reviewGame(sheetPlies, cps.map((cp) => ({ cp })), startWhite);
       cacheSet(evalsCache, sheetKey, cps);
       cacheSet(reviewCache, sheetKey, review);
       setGameEvals(cps);

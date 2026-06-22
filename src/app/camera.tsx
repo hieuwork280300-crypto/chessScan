@@ -9,7 +9,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as FileSystem from 'expo-file-system/legacy';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, Redirect } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 
 import { Icon } from '@/components/Icon';
@@ -62,7 +62,7 @@ function CornerFrame() {
 
 export default function Camera() {
   const { mode, append, live } = useLocalSearchParams<{ mode?: string; append?: string; live?: string }>();
-  const { t } = useApp();
+  const { t, entitled } = useApp();
   const isSheet = mode === 'sheet';
   const isAppend = append === '1'; // scanning another page to merge into the current game
   const isLive = live === '1';     // recording a move in a live OTB game
@@ -155,13 +155,26 @@ export default function Camera() {
     // to frame the sheet, or the OCR reads a tiny/skewed sheet and fails. Live always crops a board.
     const isScreenshot = !isLive && !isSheet && !(a.exif?.Make || a.exif?.LensMake);
     if (isScreenshot) {
-      // Screenshots skip crop; recognition resizes them itself, so no pre-cap needed here.
+      // Screenshots skip crop; recognizeDirect manages its own busy + spinner, then replaces this screen.
       recognizeDirect(a.uri);
-    } else {
+      return;
+    }
+    // Photo path: show the prepare spinner (and cover the controls) while we downscale, then push crop.
+    // Mirror capture() — reset busy in finally so backing out of crop never leaves a frozen camera.
+    setBusy(true);
+    setStage('prepare');
+    try {
       const sized = await prepareForCrop(a.uri, a.width, a.height, isSheet);
       toCrop(sized.uri, sized.width, sized.height);
+    } finally {
+      setBusy(false);
     }
   }
+
+  // Scanning is a Pro feature (every scan is a paid API call). Gate the whole camera centrally so it's
+  // closed for ALL entry points — Home tiles, Saved "Scan now", Review "New scan", multi-page "Add
+  // page" — not just the Home tiles. entitled is loaded before any screen renders (AppContext.ready).
+  if (!entitled) return <Redirect href={{ pathname: '/onboarding/paywall', params: { gate: '1' } }} />;
 
   // permission states
   if (!permission) {

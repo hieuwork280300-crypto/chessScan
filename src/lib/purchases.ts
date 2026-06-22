@@ -117,6 +117,23 @@ function hasPro(customerInfo: any): boolean {
   return !!customerInfo?.entitlements?.active?.[ENTITLEMENT_ID];
 }
 
+// Best-effort: map a restored active subscription back to a tier so lib/scanLimit applies the right
+// daily cap. Without this a restored Casual subscriber gets Pro's allowance (saveTier only ran on a
+// fresh purchase). Relies on the RevenueCat product identifiers carrying the tier name; if it can't
+// tell, it leaves the generous default in place.
+function saveTierFromCustomerInfo(customerInfo: unknown): void {
+  try {
+    const ci = customerInfo as {
+      entitlements?: { active?: Record<string, { productIdentifier?: string }> };
+      activeSubscriptions?: string[];
+    };
+    const prod = ci?.entitlements?.active?.[ENTITLEMENT_ID]?.productIdentifier;
+    const blob = [prod, ...(ci?.activeSubscriptions ?? [])].filter(Boolean).join(' ').toLowerCase();
+    if (blob.includes('pro')) saveTier('pro');
+    else if (blob.includes('casual')) saveTier('casual');
+  } catch { /* leave the default tier */ }
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function packageForPlan(planId: string): Promise<any | null> {
   const offerings = await Purchases.getOfferings();
@@ -162,7 +179,9 @@ export async function restorePurchases(): Promise<boolean> {
     return loadSubscribed();
   }
   const customerInfo = await Purchases.restorePurchases();
-  return hasPro(customerInfo);
+  const ok = hasPro(customerInfo);
+  if (ok) saveTierFromCustomerInfo(customerInfo); // map restored product → tier so the daily cap is right
+  return ok;
 }
 
 export async function isSubscribed(): Promise<boolean> {

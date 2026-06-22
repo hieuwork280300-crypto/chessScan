@@ -61,7 +61,7 @@ const round1 = (x: number): number => Math.round(x * 10) / 10;
 
 // Roll per-ply (quality, wpLoss) into accuracy, counts and key moments. Split out from reviewGame so
 // the Review screen can re-summarise after deep-re-checking (and downgrading) some flagged moves.
-export function rebuildReview(plies: Ply[], quality: (MoveQuality | undefined)[], wpLoss: number[]): GameReview {
+export function rebuildReview(plies: Ply[], quality: (MoveQuality | undefined)[], wpLoss: number[], startWhite = true): GameReview {
   const whiteAccs: number[] = [];
   const blackAccs: number[] = [];
   const counts = {
@@ -73,7 +73,7 @@ export function rebuildReview(plies: Ply[], quality: (MoveQuality | undefined)[]
   for (let i = 0; i < plies.length; i++) {
     const q = quality[i];
     if (!q) continue;
-    const white = i % 2 === 0;
+    const white = startWhite ? i % 2 === 0 : i % 2 === 1;
     (white ? whiteAccs : blackAccs).push(moveAccuracy(wpLoss[i]));
     const c = white ? counts.white : counts.black;
     if (q === 'blunder') c.blunder++;
@@ -94,16 +94,19 @@ export function rebuildReview(plies: Ply[], quality: (MoveQuality | undefined)[]
 
 // `evals[p]` = eval of the position BEFORE ply p (so its length is plies.length + 1). The mover's
 // win% before their move minus their win% after = the points they conceded.
-export function reviewGame(plies: Ply[], evals: PositionEval[]): GameReview {
+// `startWhite` = does ply 0 belong to White? True for score sheets (standard start) and play-forward
+// games from a white-to-move scan; false when the start position has Black to move. Defaults true so the
+// score-sheet path is unchanged — this keeps grading correct if a Black-to-move game is ever graded.
+export function reviewGame(plies: Ply[], evals: PositionEval[], startWhite = true): GameReview {
   const quality: (MoveQuality | undefined)[] = [];
   const wpLoss: number[] = [];
   for (let i = 0; i < plies.length; i++) {
     const before = evals[i];
     const after = evals[i + 1];
     if (!before || !after) { quality.push(undefined); wpLoss.push(0); continue; }
-    const g = regradeMove(before, after, i % 2 === 0);
+    const g = regradeMove(before, after, startWhite ? i % 2 === 0 : i % 2 === 1);
     quality.push(g.quality);
     wpLoss.push(g.wpLoss);
   }
-  return rebuildReview(plies, quality, wpLoss);
+  return rebuildReview(plies, quality, wpLoss, startWhite);
 }
