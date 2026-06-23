@@ -27,14 +27,14 @@ function MiniPositionArt() {
   const pos = fenToPos(STD_FEN);
   return (
     <View className="relative w-[96px] h-[80px]">
-      {/* source board behind — its OWN framed card, tilted back like a photo. The frame (border +
-          white mat) keeps it from merging into the front read-out board; the front card stacks on top. */}
+      {/* source board behind — a BARE board laid back in 3D, like a photo of a real board on a table
+          (matches the design). RN renders perspective weaker than CSS, so the tilt is steepened to
+          ~48° to truly recede; that strong angle — not a frame — is what sets it apart from the flat
+          read-out card in front. */}
       <View
-        className="absolute left-0 top-1 rounded-[8px] p-1 bg-card dark:bg-card-d border border-line dark:border-line-d"
-        style={{ transform: [{ perspective: 220 }, { rotateX: '30deg' }, { rotateZ: '-9deg' }], ...SRC_SHADOW }}>
-        <View className="rounded-[4px] overflow-hidden">
-          <Board position={pos} size={48} />
-        </View>
+        className="absolute left-0 top-0"
+        style={{ transform: [{ perspective: 280 }, { rotateX: '48deg' }, { rotateZ: '-9deg' }], ...SRC_SHADOW }}>
+        <Board position={pos} size={60} />
       </View>
       {/* recognized digital card in front */}
       <View
