@@ -296,6 +296,21 @@ export default function Review() {
       return lbl;
     });
   }, [sheetPlies, gameStart]);
+  // Position scan: number the engine's PV from the SCANNED position's side-to-move + move number, so a
+  // Black-to-move position reads "1… Bd7  2. g4 …" (Black moved first) instead of "1. Bd7", which wrongly
+  // labels Black's move as White's. Same logic as gameMoveLabels, but over the PV (plies) from posFen.
+  const posMoveLabels = useMemo(() => {
+    const startNo = parseInt(posFen.split(' ')[5] || '1', 10);
+    const white0 = posFen.split(' ')[1] !== 'b';
+    let mn = startNo;
+    return plies.map((_, i) => {
+      const white = white0 ? i % 2 === 0 : i % 2 === 1;
+      if (white) return `${mn}.`;
+      const lbl = i === 0 ? `${mn}…` : '';
+      mn += 1;
+      return lbl;
+    });
+  }, [plies, posFen]);
   const [gameEvals, setGameEvals] = useState<number[] | null>(null);
   const [gameReview, setGameReview] = useState<GameReview | null>(null);
   const [reviewPct, setReviewPct] = useState(0);
@@ -648,7 +663,7 @@ export default function Review() {
         <ScrollView ref={stripRef} horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-1.5 py-0.5 px-1">
           {plies.map((p, i) => {
             const active = safePly === i + 1;
-            const num = isSheet ? (gameMoveLabels[i] ?? '') : (i % 2 === 0 ? `${i / 2 + 1}.` : '');
+            const num = isSheet ? (gameMoveLabels[i] ?? '') : (posMoveLabels[i] ?? '');
             // Only flag the moves that cost something (inaccuracy/mistake/blunder) with a colored dot —
             // best/good stay neutral so the strip isn't a rainbow (a prior round felt over-coloured).
             const q = isYourGame ? gameReview?.quality[i] : undefined;
