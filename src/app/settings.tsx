@@ -76,9 +76,9 @@ export default function Settings() {
 
         <Section title={t('settings.preferences')}>
           <Row label={t('settings.darkMode')}
-            control={<Switch value={dark} onValueChange={toggleDark} trackColor={{ true: C.sage, false: '#cfcabf' }} />} />
+            control={<Switch value={dark} onValueChange={toggleDark} trackColor={{ true: C.sage, false: '#cfcabf' }} style={{ alignSelf: 'center' }} />} />
           <Row label={t('settings.sound')}
-            control={<Switch value={soundOn} onValueChange={toggleSound} trackColor={{ true: C.sage, false: '#cfcabf' }} />} />
+            control={<Switch value={soundOn} onValueChange={toggleSound} trackColor={{ true: C.sage, false: '#cfcabf' }} style={{ alignSelf: 'center' }} />} />
           <Row label={t('settings.language')} last
             control={
               <View style={{ width: 132 }}>
