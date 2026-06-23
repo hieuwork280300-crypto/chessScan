@@ -254,7 +254,7 @@ export default function Play() {
   return (
     <Screen edges={{ top: true, bottom: false }}>
       <View className="flex-row items-center justify-between px-2 gap-1">
-        <IconButton name="chevronLeft" label={t('common.back')} onPress={() => router.back()} />
+        <IconButton name="chevronLeft" label={t('common.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} />
         <Text numberOfLines={1} className="flex-1 text-[15px] font-semibold text-center text-ink dark:text-ink-d">{t('play.title')}</Text>
         <SettingsButton />
       </View>

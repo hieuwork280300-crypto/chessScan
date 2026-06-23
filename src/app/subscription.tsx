@@ -47,7 +47,7 @@ export default function Subscription() {
   return (
     <Screen>
       <View className="flex-row items-center px-3 pb-1">
-        <IconButton name="chevronLeft" label={t('common.back')} onPress={() => router.back()} />
+        <IconButton name="chevronLeft" label={t('common.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} />
         <Text className="text-[20px] font-bold text-ink dark:text-ink-d ml-1">{t('sub.title')}</Text>
       </View>
 

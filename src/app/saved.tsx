@@ -157,7 +157,7 @@ export default function Saved() {
     <Screen>
       {/* header */}
       <View className="flex-row items-center justify-between px-2 pb-1">
-        <Pressable onPress={() => router.back()} hitSlop={6} className="flex-row items-center px-1 min-h-[44px] active:opacity-60">
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} hitSlop={6} className="flex-row items-center px-1 min-h-[44px] active:opacity-60">
           <Icon name="chevronLeft" size={19} color={C.sage} />
           <Text className="text-sage text-[16px] font-medium ml-0.5">{t('common.home')}</Text>
         </Pressable>
