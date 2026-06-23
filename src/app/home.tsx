@@ -10,7 +10,7 @@ import { Board } from '@/components/Board';
 import { Icon, type IconName } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { fenToPos } from '@/lib/board';
-import { SCAN_FEN } from '@/constants/chess';
+import { SCAN_FEN, STD_FEN } from '@/constants/chess';
 import { C } from '@/constants/colors';
 import { boardForGame, loadGames, openGame } from '@/lib/games';
 import { checkScan } from '@/lib/scanLimit';
@@ -21,11 +21,10 @@ import type { SavedGame } from '@/types/chess';
 // a photographed source sits behind, the app's digital read-out card floats in front.
 const CARD_SHADOW = { shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 14, shadowOffset: { width: 0, height: 5 }, elevation: 3 } as const;
 const SRC_SHADOW = { shadowColor: '#46320f', shadowOpacity: 0.26, shadowRadius: 7, shadowOffset: { width: 0, height: 6 } } as const;
-const DEMO_FEN = '6k1/5ppp/8/8/8/8/5PPP/4R1K1';
 
 function MiniPositionArt() {
   const { t } = useApp();
-  const pos = fenToPos(DEMO_FEN);
+  const pos = fenToPos(STD_FEN);
   return (
     <View className="relative w-[96px] h-[80px]">
       {/* photographed board behind, tilted in perspective */}
@@ -39,11 +38,11 @@ function MiniPositionArt() {
         className="absolute right-0 bottom-0 rounded-[8px] p-1 bg-card dark:bg-card-d border border-line dark:border-line-d"
         style={CARD_SHADOW}>
         <View className="rounded-[4px] overflow-hidden">
-          <Board position={pos} size={48} arrows={[{ from: 'e1', to: 'e8', width: 5, glow: true }]} />
+          <Board position={pos} size={48} arrows={[{ from: 'g1', to: 'f3', width: 5, glow: true }]} />
         </View>
         <View className="flex-row items-center gap-1 px-0.5 pt-0.5">
           <View className="w-1 h-1 rounded-full bg-sage" />
-          <Text numberOfLines={1} className="text-[6.5px] font-bold text-ink dark:text-ink-d leading-none">{t('home.demoMate')}</Text>
+          <Text numberOfLines={1} className="text-[6.5px] font-bold text-ink dark:text-ink-d leading-none">{t('home.demoMove')}</Text>
         </View>
       </View>
     </View>
