@@ -27,11 +27,11 @@ function MiniPositionArt() {
   const pos = fenToPos(STD_FEN);
   return (
     <View className="relative w-[96px] h-[80px]">
-      {/* photographed board behind, tilted in perspective */}
+      {/* photographed board behind — faded back so it reads as the source photo, not a second board */}
       <View
-        className="absolute left-0 top-2"
+        className="absolute left-0 top-1 opacity-[0.4]"
         style={{ transform: [{ perspective: 220 }, { rotateX: '30deg' }, { rotateZ: '-9deg' }], ...SRC_SHADOW }}>
-        <Board position={pos} size={58} />
+        <Board position={pos} size={54} />
       </View>
       {/* recognized digital card in front */}
       <View
