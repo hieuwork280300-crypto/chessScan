@@ -17,19 +17,73 @@ import { checkScan } from '@/lib/scanLimit';
 import { startLive } from '@/lib/liveStore';
 import type { SavedGame } from '@/types/chess';
 
+// Paired "real source → recognized readout" thumbnails (ported from the design prototype):
+// a photographed source sits behind, the app's digital read-out card floats in front.
+const CARD_SHADOW = { shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 14, shadowOffset: { width: 0, height: 5 }, elevation: 3 } as const;
+const SRC_SHADOW = { shadowColor: '#46320f', shadowOpacity: 0.26, shadowRadius: 7, shadowOffset: { width: 0, height: 6 } } as const;
+const DEMO_FEN = '6k1/5ppp/8/8/8/8/5PPP/4R1K1';
+
+function MiniPositionArt() {
+  const { t } = useApp();
+  const pos = fenToPos(DEMO_FEN);
+  return (
+    <View className="relative w-[96px] h-[80px]">
+      {/* photographed board behind, tilted in perspective */}
+      <View
+        className="absolute left-0 top-2"
+        style={{ transform: [{ perspective: 220 }, { rotateX: '30deg' }, { rotateZ: '-9deg' }], ...SRC_SHADOW }}>
+        <Board position={pos} size={58} />
+      </View>
+      {/* recognized digital card in front */}
+      <View
+        className="absolute right-0 bottom-0 rounded-[8px] p-1 bg-card dark:bg-card-d border border-line dark:border-line-d"
+        style={CARD_SHADOW}>
+        <View className="rounded-[4px] overflow-hidden">
+          <Board position={pos} size={48} arrows={[{ from: 'e1', to: 'e8', width: 5, glow: true }]} />
+        </View>
+        <View className="flex-row items-center gap-1 px-0.5 pt-0.5">
+          <View className="w-1 h-1 rounded-full bg-sage" />
+          <Text numberOfLines={1} className="text-[6.5px] font-bold text-ink dark:text-ink-d leading-none">{t('home.demoMate')}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function MiniSheetArt() {
   const { t } = useApp();
-  const rows = [['1', 'e4', 'e5'], ['2', 'Nf3', 'Nc6'], ['3', 'Bb5', '']];
+  const rows = [['1', 'e4', 'e5'], ['2', 'Nf3', 'Nc6'], ['3', 'Bb5', 'a6'], ['4', 'Ba4', 'Nf6']];
   return (
-    <View className="w-[72px] h-[72px] rounded-[8px] overflow-hidden bg-paper border border-paper-line">
-      <Text className="px-2 pt-1.5 text-[6px] text-paper-label font-semibold uppercase">{t('saved.scoreSheet')}</Text>
-      {rows.map((r, i) => (
-        <View key={i} className="flex-row px-2 border-t border-dashed border-paper-line">
-          <Text className="w-[10px] text-[7px] text-paper-label">{r[0]}</Text>
-          <Text className="flex-1 font-hand text-[12px] text-paper-ink">{r[1]}</Text>
-          <Text className="flex-1 font-hand text-[12px] text-paper-ink">{r[2]}</Text>
+    <View className="relative w-[96px] h-[80px]">
+      {/* photographed score sheet behind */}
+      <View
+        className="absolute left-0 top-1 w-[58px] rounded-[5px] overflow-hidden bg-paper border border-paper-line"
+        style={{ transform: [{ rotate: '-7deg' }], ...SRC_SHADOW }}>
+        <Text className="px-1.5 pt-1 pb-0.5 text-[5px] text-paper-label font-semibold uppercase">{t('saved.scoreSheet')}</Text>
+        {rows.map((r, i) => (
+          <View key={i} className="flex-row px-1.5 py-px border-t border-dashed border-paper-line">
+            <Text className="w-[7px] text-[5px] text-paper-label">{r[0]}</Text>
+            <Text className="flex-1 font-hand text-[10px] leading-none text-paper-ink">{r[1]}</Text>
+            <Text className="flex-1 font-hand text-[10px] leading-none text-paper-ink">{r[2]}</Text>
+          </View>
+        ))}
+      </View>
+      {/* recognized digital readout card front */}
+      <View
+        className="absolute right-0 bottom-0 w-[52px] rounded-[8px] p-1.5 bg-card dark:bg-card-d border border-line dark:border-line-d"
+        style={CARD_SHADOW}>
+        {rows.map((r, i) => (
+          <View key={i} className="flex-row py-px">
+            <Text className="w-[7px] text-[6px] text-sub dark:text-sub-d">{r[0]}</Text>
+            <Text className="flex-1 text-[7px] font-semibold text-ink dark:text-ink-d leading-none">{r[1]}</Text>
+            <Text className="flex-1 text-[7px] font-semibold text-ink dark:text-ink-d leading-none">{r[2]}</Text>
+          </View>
+        ))}
+        <View className="flex-row items-center gap-0.5 pt-0.5">
+          <Icon name="check" size={8} strokeWidth={3} color={C.sage} />
+          <Text className="text-[6.5px] font-bold leading-none text-sage">{t('home.demoRead')}</Text>
         </View>
-      ))}
+      </View>
     </View>
   );
 }
@@ -40,16 +94,16 @@ function HomeTile({ icon, title, sub, art, onPress }: {
   return (
     <Pressable
       onPress={onPress}
-      className="flex-row items-center gap-4 rounded-[20px] p-4 pl-5 bg-card dark:bg-card-d border border-line dark:border-line-d active:opacity-95"
+      className="flex-row items-center gap-3 rounded-[20px] p-4 pl-5 bg-card dark:bg-card-d border border-line dark:border-line-d active:opacity-95"
       style={{ shadowColor: '#3c2d14', shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 2 }, elevation: 1 }}>
       <View className="flex-1">
-        <View className="w-11 h-11 rounded-2xl bg-sage/15 items-center justify-center">
+        <View className="w-11 h-11 rounded-2xl bg-sage/12 dark:bg-sage/20 items-center justify-center">
           <Icon name={icon} size={22} color={C.sage} />
         </View>
         <Text className="mt-3.5 text-[20px] font-bold text-ink dark:text-ink-d">{title}</Text>
         <Text className="mt-0.5 text-[14px] text-sub dark:text-sub-d">{sub}</Text>
       </View>
-      <View className="rounded-[10px] overflow-hidden border border-line dark:border-line-d">{art}</View>
+      <View>{art}</View>
     </Pressable>
   );
 }
@@ -142,7 +196,7 @@ export default function Home() {
         <View className="gap-3.5 mt-2">
           <HomeTile
             icon="scan" title={t('home.scanPosition')} sub={t('home.scanPositionSub')}
-            art={<Board position={fenToPos(SCAN_FEN)} size={72} arrows={[{ from: 'd3', to: 'd4', width: 4, glow: true }]} />}
+            art={<MiniPositionArt />}
             onPress={() => startScan('board')}
           />
           <HomeTile
