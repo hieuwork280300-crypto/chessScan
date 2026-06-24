@@ -3,8 +3,11 @@
 // have it linked. We therefore load it lazily inside try/catch: no sound (and never a crash) until
 // the app is rebuilt with expo-audio, at which point sound just starts working.
 //
-// The bundled mp3s are simple placeholder tones — replace assets/sounds/*.mp3 with nicer,
-// properly-licensed effects when you have them.
+// The bundled mp3s are built from a REAL wooden-chess recording — Freesound #629181 "Chess_foley"
+// by Amatsuuu, license CC0 (public domain), so safe to ship in a paid app. (We deliberately do NOT
+// use Lichess's own sounds: their COPYING.md marks the wooden set non-free, others AGPL / CC BY-NC.)
+// move = the raw wooden "tock"; capture = pitched down + a low body thump; check = the tock + a
+// subtle bright overtone. Regenerate / tweak with: python3 scripts/gen-move-sounds.py
 
 import type { AudioPlayer } from 'expo-audio';
 
