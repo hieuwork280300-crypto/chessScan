@@ -125,7 +125,7 @@ function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, moverCo
   const { t } = useApp();
   if (!review) {
     return (
-      <View className="rounded-[12px] border border-line dark:border-line-d bg-card dark:bg-card-d px-4 py-4">
+      <View className="flex-1 justify-center rounded-[12px] border border-line dark:border-line-d bg-card dark:bg-card-d px-4 py-4">
         <View className="flex-row items-center gap-2">
           <ActivityIndicator size="small" color={C.sage} />
           <Text className="text-[12.5px] text-sub dark:text-sub-d">{t('gameReview.reviewing', { pct: reviewPct })}</Text>
@@ -136,9 +136,9 @@ function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, moverCo
   const qColor = quality === 'blunder' ? C.qual.blunder : quality === 'mistake' ? C.qual.mistake : C.qual.inaccuracy;
   const qLabel = quality === 'blunder' ? t('gameReview.qBlunder') : quality === 'mistake' ? t('gameReview.qMistake') : t('gameReview.qInaccuracy');
   return (
-    <View className="rounded-[12px] border border-line dark:border-line-d bg-card dark:bg-card-d px-4 py-3">
+    <View className="flex-1 rounded-[12px] border border-line dark:border-line-d bg-card dark:bg-card-d px-4 py-3">
       {isBad ? (
-        <View>
+        <View className="flex-1">
           <View className="flex-row items-center gap-2">
             <View style={{ backgroundColor: qColor }} className="px-2 py-0.5 rounded">
               <Text className="text-white text-[11px] font-bold uppercase" style={{ letterSpacing: 0.4 }}>{qLabel}</Text>
@@ -150,12 +150,11 @@ function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, moverCo
           <Text className="text-[11px] font-semibold text-sub dark:text-sub-d mt-2.5 mb-1 uppercase" style={{ letterSpacing: 0.5 }}>{t('gameReview.betterMoves')}</Text>
           {betterMoves ? betterMoves.slice(0, 2).map((l, i) => {
             const active = previewIdx === i;
-            // Engine evalCp is White-perspective; show it from the MOVER's side so a Black move's
-            // better option reads as better (green / +) instead of looking inverted.
-            const cp = moverColor === 'b' ? -l.evalCp : l.evalCp;
+            // From the mover's side so a Black move's better option reads as better (green / +).
+            const cp = evalForMover(l.evalCp, moverColor);
             return (
               <Pressable key={i} onPress={() => onPreview(active ? null : i)}
-                className={'flex-row items-center gap-2 py-1.5 px-2 rounded-lg ' + (active ? 'bg-sage/15 border border-sage/40' : 'border border-transparent active:bg-black/5 dark:active:bg-white/10')}>
+                className={'flex-1 flex-row items-center gap-2 py-1.5 px-2 rounded-lg ' + (active ? 'bg-sage/15 border border-sage/40' : 'border border-transparent active:bg-black/5 dark:active:bg-white/10')}>
                 <View className="w-2 h-2 rounded-full bg-sage" />
                 <Text className="text-[14px] font-bold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{l.plies[0]?.san}</Text>
                 <Text numberOfLines={1} className="flex-1 text-[12px] text-sub dark:text-sub-d" style={{ fontVariant: ['tabular-nums'] }}>
@@ -173,8 +172,8 @@ function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, moverCo
           {previewIdx != null && <Text className="text-[11px] text-sage mt-1.5 text-center">{t('gameReview.previewHint')}</Text>}
         </View>
       ) : (
-        <View className="flex-row items-center gap-2">
-          <Text className="flex-1 text-[12.5px] text-sub dark:text-sub-d">
+        <View className="flex-1 flex-row items-center justify-center gap-2">
+          <Text className="flex-1 text-[12.5px] text-sub dark:text-sub-d text-center">
             {quality === 'best' || quality === 'good' ? t('gameReview.bestMovePlayed') : t('gameReview.gradeHint')}
           </Text>
         </View>

@@ -335,14 +335,14 @@ export default function Play() {
       {/* engine suggestions — TAP any row to play that move (not just the top one) */}
       <View className="flex-1 px-4 pt-3">
         {lines.length > 0 && !gameOver && isUserTurn && (
-          <View className="rounded-[12px] overflow-hidden border border-line dark:border-line-d">
+          <View className="flex-1 rounded-[12px] overflow-hidden border border-line dark:border-line-d">
             {lines.map((l, i) => (
               // Tap the ROW to preview this move (arrow on the board) without playing; tap the ▶ button
               // to actually play it. Lets you compare all three before committing.
               <Pressable
                 key={i}
                 onPress={() => setPreviewIdx(i)}
-                className={'flex-row items-center gap-2.5 px-3 py-2.5 active:opacity-80 ' +
+                className={'flex-1 flex-row items-center gap-2.5 px-3 py-2.5 active:opacity-80 ' +
                   (i === arrowIdx ? 'bg-sage/15 ' : 'bg-card dark:bg-card-d ') + (i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : '')}>
                 <Text className="w-[44px] text-[14px] font-bold" style={{ color: l.evalCp >= 0 ? C.sage : C.neg, fontVariant: ['tabular-nums'] }}>{fmtCp(l.evalCp)}</Text>
                 <Text className="text-[14px] font-bold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{l.plies[0]?.san}</Text>
