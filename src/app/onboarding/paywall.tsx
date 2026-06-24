@@ -140,7 +140,16 @@ export default function Paywall() {
           </View>
         </View>
 
-        {/* how the trial works */}
+        {/* tiers — placed BEFORE the trial explainer so the prices are seen first (the timeline below
+            is guidance, not the offer). Daily scan allowance shown on each card. */}
+        <Text className="mt-6 mb-3 text-[14px] font-bold text-ink dark:text-ink-d">{t('pw.choosePlan')}</Text>
+        <View className="gap-3">
+          {PLANS.map((p) => (
+            <PlanCard key={p.id} plan={p} selected={planId === p.id} onPress={() => setPlanId(p.id)} t={t} />
+          ))}
+        </View>
+
+        {/* how the trial works — UNDER the plans (it's a how-to, so it follows the priced options) */}
         <View className="mt-6 rounded-[18px] p-4 bg-card dark:bg-card-d border border-line dark:border-line-d">
           <Text className="text-[14px] font-bold mb-3 text-ink dark:text-ink-d">{t('pw.trialTitle')}</Text>
           <View className="relative pl-1">
@@ -158,14 +167,6 @@ export default function Paywall() {
               </View>
             ))}
           </View>
-        </View>
-
-        {/* tiers — daily scan allowance shown on each */}
-        <Text className="mt-6 mb-3 text-[14px] font-bold text-ink dark:text-ink-d">{t('pw.choosePlan')}</Text>
-        <View className="gap-3">
-          {PLANS.map((p) => (
-            <PlanCard key={p.id} plan={p} selected={planId === p.id} onPress={() => setPlanId(p.id)} t={t} />
-          ))}
         </View>
       </ScrollView>
 
