@@ -32,6 +32,23 @@ if (!IS_EXPO_GO) {
   }
 }
 
+// RevenueCat's REMOTE paywall UI — designed in the RC dashboard and updatable without an app update.
+// Native module too: absent in Expo Go and in any build made before it was added, so lazy-require it
+// (a missing module must never throw at import). `PAYWALL_RESULT` is the enum presentPaywall() returns.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let RCUI: any = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let PAYWALL_RESULT: any = null;
+if (!IS_EXPO_GO) {
+  try {
+    const mod = require('react-native-purchases-ui');
+    RCUI = mod.default ?? mod;
+    PAYWALL_RESULT = mod.PAYWALL_RESULT ?? null;
+  } catch {
+    RCUI = null;
+  }
+}
+
 let configured = false;
 async function ensureConfigured(): Promise<boolean> {
   if (IS_EXPO_GO || !Purchases || !RC_KEY) return false;
@@ -199,5 +216,35 @@ export async function isSubscribed(): Promise<boolean> {
     return hasPro(customerInfo);
   } catch {
     return false;
+  }
+}
+
+// Whether to attempt the REMOTE RevenueCat paywall instead of the bundled custom one. True only in a
+// real, RC-configured build (keys present) with the UI module linked, and when the user isn't already
+// granted access (dev unlock / free-access testers keep seeing the custom paywall). False here → the
+// caller renders paywall.tsx exactly as before.
+export const REMOTE_PAYWALL_ENABLED = REAL_IAP_AVAILABLE && !!RCUI && !GRANT_ACCESS;
+
+// Present RevenueCat's remote paywall (the dashboard-designed one). Returns:
+//   available=false → it couldn't be shown (not configured, no offering/paywall designed yet, or it
+//                     errored) → the caller MUST fall back to the custom paywall.tsx.
+//   entitled        → did the user end up entitled after it closed (purchased / restored / already had it).
+export async function presentRemotePaywall(): Promise<{ available: boolean; entitled: boolean }> {
+  if (GRANT_ACCESS) return { available: false, entitled: true };
+  if (!RCUI || !(await ensureConfigured())) return { available: false, entitled: false };
+  try {
+    const result = await RCUI.presentPaywall();
+    // NOT_PRESENTED (no offering/paywall configured in the dashboard yet) or ERROR → fall back to custom.
+    if (result === PAYWALL_RESULT?.NOT_PRESENTED || result === PAYWALL_RESULT?.ERROR) {
+      return { available: false, entitled: false };
+    }
+    const entitled = await isSubscribed();
+    if (entitled) {
+      // Map the purchased product → tier so lib/scanLimit applies the right daily cap.
+      try { saveTierFromCustomerInfo(await Purchases.getCustomerInfo()); } catch { /* keep default tier */ }
+    }
+    return { available: true, entitled };
+  } catch {
+    return { available: false, entitled: false };
   }
 }

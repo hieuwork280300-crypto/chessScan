@@ -3,7 +3,7 @@
 // tier cards. Purchases via lib/purchases (stub in Expo Go). Logic (gate / entitlement / onboarding
 // done) preserved.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
@@ -11,7 +11,7 @@ import { Icon, type IconName } from '@/components/Icon';
 import { C, sub as subColor } from '@/constants/colors';
 import { useApp } from '@/lib/AppContext';
 import type { TFn } from '@/lib/i18n';
-import { PLANS, DEFAULT_PLAN_ID, startTrial, restorePurchases, type Plan } from '@/lib/purchases';
+import { PLANS, DEFAULT_PLAN_ID, startTrial, restorePurchases, presentRemotePaywall, REMOTE_PAYWALL_ENABLED, type Plan } from '@/lib/purchases';
 import { setOnboardingDone } from '@/lib/storage';
 import { TERMS_URL, PRIVACY_URL } from '@/constants/links';
 
@@ -66,6 +66,9 @@ export default function Paywall() {
   const isGate = gate === '1';
   const [planId, setPlanId] = useState(DEFAULT_PLAN_ID);
   const [busy, setBusy] = useState(false);
+  // When a real RC-configured build can show the REMOTE paywall, start "undecided" and present it; if it
+  // can't (Expo Go / no keys / no dashboard paywall yet / dev unlock) we render the custom UI below.
+  const [remoteDecided, setRemoteDecided] = useState(!REMOTE_PAYWALL_ENABLED);
   const selected = PLANS.find((p) => p.id === planId) ?? PLANS[0];
 
   async function finishEntitled() {
@@ -94,7 +97,34 @@ export default function Paywall() {
     finally { setBusy(false); }
   }
 
+  // Present RevenueCat's remote paywall (dashboard-designed → updatable without an app update). On the
+  // result: entitled → finish; dismissed → close; not available → fall through to the custom UI below.
+  useEffect(() => {
+    if (!REMOTE_PAYWALL_ENABLED) return;
+    let cancelled = false;
+    (async () => {
+      const { available, entitled } = await presentRemotePaywall();
+      if (cancelled) return;
+      if (!available) { setRemoteDecided(true); return; }
+      if (entitled) await finishEntitled(); else await dismiss();
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const titleLines = t('pw.title').split('\n');
+
+  // The native RC paywall covers the screen while it's presenting — show a neutral loader instead of
+  // flashing the custom UI behind it. (Only hit when REMOTE_PAYWALL_ENABLED; else remoteDecided=true.)
+  if (!remoteDecided) {
+    return (
+      <Screen edges={{ top: true, bottom: true }}>
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator color={C.sage} />
+        </View>
+      </Screen>
+    );
+  }
 
   return (
     <Screen edges={{ top: true, bottom: true }}>
