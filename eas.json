@@ -18,6 +18,10 @@
       "environment": "production",
       "env": { "EXPO_PUBLIC_FREE_ACCESS": "1" }
     },
+    "testflight-iap": {
+      "extends": "testflight",
+      "env": { "EXPO_PUBLIC_FREE_ACCESS": "0" }
+    },
     "production": {
       "autoIncrement": true,
       "channel": "production",
@@ -26,19 +30,7 @@
     }
   },
   "submit": {
-    "production": {
-      "ios": {
-        "appleId": "FILLME-your-apple-id-email",
-        "ascAppId": "FILLME-app-store-connect-app-id",
-        "appleTeamId": "FILLME-apple-team-id"
-      }
-    },
-    "testflight": {
-      "ios": {
-        "appleId": "FILLME-your-apple-id-email",
-        "ascAppId": "FILLME-app-store-connect-app-id",
-        "appleTeamId": "FILLME-apple-team-id"
-      }
-    }
+    "production": {},
+    "testflight": {}
   }
 }
