@@ -7,6 +7,7 @@ import { useCallback, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 
 import { Screen } from '@/components/ui/Screen';
 import { IconButton } from '@/components/ui/IconButton';
@@ -16,7 +17,7 @@ import { useApp } from '@/lib/AppContext';
 import { scanUsageSummary } from '@/lib/scanLimit';
 import { C, sub } from '@/constants/colors';
 import { upperCls } from '@/lib/i18n';
-import { TERMS_URL, PRIVACY_URL, SUPPORT_EMAIL } from '@/constants/links';
+import { SUPPORT_EMAIL } from '@/constants/links';
 import type { Lang } from '@/types/chess';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -90,13 +91,26 @@ function ScanUsageMeter() {
 }
 
 export default function Settings() {
-  const { t, dark, toggleDark, soundOn, toggleSound, lang, setLang, profile, setProfile, entitled } = useApp();
+  const { t, dark, toggleDark, soundOn, toggleSound, lang, setLang, profile, setProfile, entitled, toast } = useApp();
   const insets = useSafeAreaInsets();
   const [editName, setEditName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
 
   function openNameEditor() { setNameDraft(profile.displayName); setEditName(true); }
   function commitName() { setProfile({ displayName: nameDraft.trim() }); setEditName(false); }
+
+  // Open the mail composer. On a device with no mail client (e.g. the iOS Simulator) openURL rejects —
+  // catch it and copy the address instead, so tapping Contact never throws an uncaught rejection.
+  async function contact() {
+    const url = `mailto:${SUPPORT_EMAIL}`;
+    try {
+      if (await Linking.canOpenURL(url)) { await Linking.openURL(url); return; }
+      throw new Error('no mail client');
+    } catch {
+      await Clipboard.setStringAsync(SUPPORT_EMAIL).catch(() => {});
+      toast(t('settings.emailCopied'));
+    }
+  }
 
   return (
     <Screen>
@@ -136,9 +150,9 @@ export default function Settings() {
 
         <Section title={t('settings.about')}>
           <Row label={t('settings.version')} value="1.0.0" />
-          <Row label={t('settings.terms')} onPress={() => Linking.openURL(TERMS_URL)} />
-          <Row label={t('settings.privacy')} onPress={() => Linking.openURL(PRIVACY_URL)} />
-          <Row label={t('settings.contact')} onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} />
+          <Row label={t('settings.terms')} onPress={() => router.push('/legal/terms')} />
+          <Row label={t('settings.privacy')} onPress={() => router.push('/legal/privacy')} />
+          <Row label={t('settings.contact')} onPress={contact} />
           <Row label={t('settings.credits')} value={t('settings.creditsValue')} last />
         </Section>
       </ScrollView>

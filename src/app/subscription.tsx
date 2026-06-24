@@ -16,7 +16,7 @@ import { useApp } from '@/lib/AppContext';
 import { C } from '@/constants/colors';
 import { upperCls } from '@/lib/i18n';
 import { restorePurchases } from '@/lib/purchases';
-import { TERMS_URL, PRIVACY_URL, MANAGE_SUBS_IOS, MANAGE_SUBS_ANDROID } from '@/constants/links';
+import { MANAGE_SUBS_IOS, MANAGE_SUBS_ANDROID } from '@/constants/links';
 
 // Same benefit set as the paywall — one chess glyph per perk, kept in sync with pw.benefit* keys.
 const BENEFITS: { key: string; glyph: string }[] = [
@@ -113,11 +113,11 @@ export default function Subscription() {
 
         {/* footer links */}
         <View className="flex-row items-center justify-center mt-1" style={{ gap: 8 }}>
-          <Pressable onPress={() => Linking.openURL(TERMS_URL)} hitSlop={8} className="py-1">
+          <Pressable onPress={() => router.push('/legal/terms')} hitSlop={8} className="py-1">
             <Text className="text-sub dark:text-sub-d text-[12px]">{t('settings.terms')}</Text>
           </Pressable>
           <Text className="text-sub dark:text-sub-d text-[12px]">·</Text>
-          <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} hitSlop={8} className="py-1">
+          <Pressable onPress={() => router.push('/legal/privacy')} hitSlop={8} className="py-1">
             <Text className="text-sub dark:text-sub-d text-[12px]">{t('settings.privacy')}</Text>
           </Pressable>
         </View>

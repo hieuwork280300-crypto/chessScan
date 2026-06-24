@@ -4,7 +4,7 @@
 // done) preserved.
 
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
@@ -15,7 +15,6 @@ import { upperCls, type TFn } from '@/lib/i18n';
 import type { Lang } from '@/types/chess';
 import { PLANS, DEFAULT_PLAN_ID, startTrial, restorePurchases, presentRemotePaywall, REMOTE_PAYWALL_ENABLED, type Plan } from '@/lib/purchases';
 import { setOnboardingDone } from '@/lib/storage';
-import { TERMS_URL, PRIVACY_URL } from '@/constants/links';
 
 const BENEFITS = ['pw.benefit1', 'pw.benefit2', 'pw.benefit3', 'pw.benefit4', 'pw.benefit5', 'pw.benefit6'];
 const TRIAL: { icon: IconName; tKey: string; dKey: string }[] = [
@@ -218,9 +217,9 @@ export default function Paywall() {
         <View className="flex-row items-center justify-center mt-2 gap-2">
           <Pressable onPress={restore} hitSlop={10} className="px-1 py-1"><Text className="text-sage text-[12px] font-medium">{t('pw.restore')}</Text></Pressable>
           <Text className="text-sub dark:text-sub-d text-[12px]">·</Text>
-          <Pressable onPress={() => Linking.openURL(TERMS_URL)} hitSlop={10} className="px-1 py-1"><Text className="text-sage text-[12px] font-medium">{t('pw.terms')}</Text></Pressable>
+          <Pressable onPress={() => router.push('/legal/terms')} hitSlop={10} className="px-1 py-1"><Text className="text-sage text-[12px] font-medium">{t('pw.terms')}</Text></Pressable>
           <Text className="text-sub dark:text-sub-d text-[12px]">·</Text>
-          <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} hitSlop={10} className="px-1 py-1"><Text className="text-sage text-[12px] font-medium">{t('pw.privacy')}</Text></Pressable>
+          <Pressable onPress={() => router.push('/legal/privacy')} hitSlop={10} className="px-1 py-1"><Text className="text-sage text-[12px] font-medium">{t('pw.privacy')}</Text></Pressable>
         </View>
       </View>
     </Screen>
