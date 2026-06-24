@@ -2,7 +2,7 @@
 // select it; the move strip + board step through that line. Ported from the prototype.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 
@@ -13,12 +13,14 @@ import { EvalBar } from '@/components/EvalBar';
 import { Icon, type IconName } from '@/components/Icon';
 import { SaveGameDialog, type SaveForm } from '@/components/SaveGameDialog';
 import { useApp } from '@/lib/AppContext';
+import { upperCls } from '@/lib/i18n';
 import { Chess } from 'chess.js';
 import { computeLinePositions, evalForMover, fmtCp, fenToPos, posToFen, whiteShare } from '@/lib/board';
 import { GAME_PLIES } from '@/lib/mockData';
 import { sharePGN } from '@/lib/share';
 import { playMoveSound } from '@/lib/sound';
 import { openInLichess } from '@/lib/lichess';
+import { openInChessCom } from '@/lib/chesscom';
 import { useEngine } from '@/lib/engine/EngineProvider';
 import { isNativeEngineAvailable } from '@/lib/engine/native';
 import { reviewGame, type GameReview, type MoveQuality } from '@/lib/gameReview';
@@ -114,6 +116,20 @@ function ActionBtn({ icon, label, onPress }: { icon: IconName; label: string; on
   );
 }
 
+// One destination in the Share sheet (Lichess / Chess.com). Tapping opens the board there.
+function ShareRow({ label, onPress }: { label: string; onPress: () => void }) {
+  const { dark } = useApp();
+  return (
+    <Pressable onPress={onPress} className="flex-row items-center gap-3 px-2 py-3.5 rounded-xl active:bg-black/5 dark:active:bg-white/5">
+      <View className="w-9 h-9 rounded-xl bg-sage/12 dark:bg-sage/20 items-center justify-center">
+        <Icon name="globe" size={18} color={C.sage} />
+      </View>
+      <Text className="flex-1 text-[15px] font-semibold text-ink dark:text-ink-d">{label}</Text>
+      <Icon name="externalLink" size={15} color={sub(dark)} />
+    </Pressable>
+  );
+}
+
 // Score-sheet move-analysis panel (native-graded). The selected move's grade and, for a flagged move,
 // the engine's better moves — TAP one to preview it on the board. Summary + key moments live in a
 // separate card above the move strip. Falls back to a hint when the move was fine.
@@ -122,7 +138,7 @@ function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, moverCo
   playedSan: string; moverColor: 'w' | 'b'; betterMoves: MultiPVLine[] | null;
   previewIdx: number | null; onPreview: (i: number | null) => void;
 }) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   if (!review) {
     return (
       <View className="flex-1 justify-center rounded-[12px] border border-line dark:border-line-d bg-card dark:bg-card-d px-4 py-4">
@@ -141,13 +157,13 @@ function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, moverCo
         <View className="flex-1">
           <View className="flex-row items-center gap-2">
             <View style={{ backgroundColor: qColor }} className="px-2 py-0.5 rounded">
-              <Text className="text-white text-[11px] font-bold uppercase" style={{ letterSpacing: 0.4 }}>{qLabel}</Text>
+              <Text className={'text-white text-[11px] font-bold ' + upperCls(lang)} style={{ letterSpacing: 0.4 }}>{qLabel}</Text>
             </View>
             <Text className="text-[13px] text-sub dark:text-sub-d">
               {t('gameReview.youPlayed')} <Text className="font-bold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{playedSan}</Text>
             </Text>
           </View>
-          <Text className="text-[11px] font-semibold text-sub dark:text-sub-d mt-2.5 mb-1 uppercase" style={{ letterSpacing: 0.5 }}>{t('gameReview.betterMoves')}</Text>
+          <Text className={'text-[11px] font-semibold text-sub dark:text-sub-d mt-2.5 mb-1 ' + upperCls(lang)} style={{ letterSpacing: 0.5 }}>{t('gameReview.betterMoves')}</Text>
           {betterMoves ? betterMoves.slice(0, 2).map((l, i) => {
             const active = previewIdx === i;
             // From the mover's side so a Black move's better option reads as better (green / +).
@@ -185,7 +201,7 @@ function SheetGradePanel({ review, reviewPct, isBad, quality, playedSan, moverCo
 const BOARD = 300;
 
 export default function Review() {
-  const { t, dark, toast, profile } = useApp();
+  const { t, dark, toast, profile, lang } = useApp();
   const params = useLocalSearchParams<{ mode?: string; title?: string; fen?: string }>();
   const mode: ReviewMode = params.mode === 'sheet' ? 'sheet' : 'position';
   const isSheet = mode === 'sheet';
@@ -270,6 +286,7 @@ export default function Review() {
   const [title, setTitle] = useState(params.title || (isSheet ? (sheetName || 'Game review') : 'Position scan'));
   const [editing, setEditing] = useState(false);
   const [showSave, setShowSave] = useState(false);
+  const [showShare, setShowShare] = useState(false);
   const [meta, setMeta] = useState<SaveForm | null>(null);
 
   const stripRef = useRef<ScrollView>(null);
@@ -519,14 +536,20 @@ export default function Review() {
     toast(ok ? t('save.saved') : t('save.failed'));
   }
   async function exportPgn() {
-    const ok = await sharePGN(buildGame(meta), isSheet ? 'chess-scan-game.pgn' : 'chess-scan-position.pgn');
+    const ok = await sharePGN(buildGame(meta), isSheet ? 'chesscopilot-game.pgn' : 'chesscopilot-position.pgn');
     toast(ok ? t('gameReview.exported') : t('gameReview.exportFailed'));
   }
   async function openLichess() {
+    setShowShare(false);
     // Sheet → the Import API takes a moment; let the user know the tap registered.
     if (isSheet) toast(t('gameReview.openingLichess'));
     const how = await openInLichess(isSheet ? { game: buildGame(meta) } : { fen: posFen });
     if (how === 'pgn') toast(t('gameReview.pgnCopiedLichess'));
+  }
+  async function openChesscom() {
+    setShowShare(false);
+    const how = await openInChessCom(isSheet ? { game: buildGame(meta) } : { fen: posFen });
+    if (how === 'pgn') toast(t('gameReview.pgnCopiedChesscom'));
   }
   function newScan(scanMode: 'sheet' | 'board') {
     // Collapse the scan pipeline (camera → confirm → review) back to home before opening a fresh
@@ -581,7 +604,7 @@ export default function Review() {
       {/* position scan: a clear "best move" callout — the answer the user came for */}
       {!isSheet && bestMove && (
         <View className="flex-row items-center justify-center gap-2 mt-2.5">
-          <Text className="text-[12px] font-semibold uppercase text-sub dark:text-sub-d" style={{ letterSpacing: 0.6 }}>
+          <Text className={'text-[12px] font-semibold text-sub dark:text-sub-d ' + upperCls(lang)} style={{ letterSpacing: 0.6 }}>
             {t('gameReview.bestMove')}
           </Text>
           <View className="rounded-lg bg-sage px-2.5 py-1">
@@ -635,7 +658,7 @@ export default function Review() {
               </View>
               {gameReview.keyMoments.length > 0 && (
                 <View className="mt-2">
-                  <Text className="text-[11px] font-semibold uppercase text-sub dark:text-sub-d mb-1.5" style={{ letterSpacing: 0.4 }}>{t('gameReview.keyMoments')}</Text>
+                  <Text className={'text-[11px] font-semibold text-sub dark:text-sub-d mb-1.5 ' + upperCls(lang)} style={{ letterSpacing: 0.4 }}>{t('gameReview.keyMoments')}</Text>
                   <View className="flex-row flex-wrap gap-1.5">
                     {gameReview.keyMoments.map((k) => {
                       const moveNo = Math.floor(k.ply / 2) + 1;
@@ -741,7 +764,7 @@ export default function Review() {
           <>
             <ActionBtn icon="scan" label={t('gameReview.newScan')} onPress={() => newScan('sheet')} />
             <ActionBtn icon="bookmark" label={t('gameReview.save')} onPress={() => setShowSave(true)} />
-            <ActionBtn icon="externalLink" label={t('gameReview.lichess')} onPress={openLichess} />
+            <ActionBtn icon="share" label={t('gameReview.share')} onPress={() => setShowShare(true)} />
             <ActionBtn icon="fileDown" label={t('gameReview.exportPgn')} onPress={exportPgn} />
           </>
         ) : (
@@ -749,7 +772,7 @@ export default function Review() {
             <ActionBtn icon="scan" label={t('gameReview.newScan')} onPress={() => newScan('board')} />
             <ActionBtn icon="pencil" label={t('gameReview.edit')} onPress={() => router.push('/confirm-position')} />
             <ActionBtn icon="bookmark" label={t('gameReview.save')} onPress={() => setShowSave(true)} />
-            <ActionBtn icon="externalLink" label={t('gameReview.lichess')} onPress={openLichess} />
+            <ActionBtn icon="share" label={t('gameReview.share')} onPress={() => setShowShare(true)} />
           </>
         )}
       </View>
@@ -758,6 +781,22 @@ export default function Review() {
         visible={showSave} isPosition={!isSheet} defaultTitle={title} defaults={saveDefaults}
         onSave={onSaveConfirm} onCancel={() => setShowSave(false)}
       />
+
+      {/* Share sheet — pick a destination; each opens the current board (position) or moves (sheet)
+          on that site, exactly like the old single Lichess button did. */}
+      <Modal visible={showShare} transparent animationType="slide" onRequestClose={() => setShowShare(false)}>
+        <Pressable className="flex-1 justify-end" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={() => setShowShare(false)}>
+          <Pressable
+            className="rounded-t-[22px] bg-bg dark:bg-bg-d border-t border-line dark:border-line-d px-5 pt-3"
+            style={{ paddingBottom: insets.bottom + 12 }}
+            onPress={() => {}}>
+            <View className="w-9 h-1 rounded-full bg-[#D8CFC0] dark:bg-[#33373c] self-center mb-3" />
+            <Text className="text-[13px] font-semibold text-sub dark:text-sub-d px-2 mb-1">{t('gameReview.shareTitle')}</Text>
+            <ShareRow label={t('gameReview.lichess')} onPress={openLichess} />
+            <ShareRow label={t('gameReview.chesscom')} onPress={openChesscom} />
+          </Pressable>
+        </Pressable>
+      </Modal>
     </Screen>
   );
 }
