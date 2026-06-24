@@ -10,6 +10,7 @@ import { Board } from '@/components/Board';
 import { Icon, type IconName } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { fenToPos } from '@/lib/board';
+import { upperCls } from '@/lib/i18n';
 import { SCAN_FEN, STD_FEN } from '@/constants/chess';
 import { C } from '@/constants/colors';
 import { boardForGame, loadGames, openGame } from '@/lib/games';
@@ -27,13 +28,15 @@ function MiniPositionArt() {
   const pos = fenToPos(STD_FEN);
   return (
     <View className="relative w-[96px] h-[80px]">
-      {/* source board behind — a BARE board laid back in 3D, like a photo of a real board on a table
-          (matches the design). RN renders perspective weaker than CSS, so the tilt is steepened to
-          ~48° to truly recede; that strong angle — not a frame — is what sets it apart from the flat
-          read-out card in front. */}
+      {/* source board behind — a BARE board laid back, like a photo of a real board on a table. We
+          foreshorten it with scaleY (vertical squash) + a slight rotateZ tilt INSTEAD of a 3D
+          perspective/rotateX: RN's `perspective` rasterizes differently per platform (it's
+          density-dependent on Android), so the same value made the board taller on iOS → it overlapped
+          the read-out card. scaleY is a plain 2D affine transform → pixel-identical on iOS & Android.
+          0.67 ≈ cos(48°), matching the original tilt's height. */}
       <View
         className="absolute left-0 top-0"
-        style={{ transform: [{ perspective: 280 }, { rotateX: '48deg' }, { rotateZ: '-9deg' }], ...SRC_SHADOW, zIndex: 1 }}>
+        style={{ transform: [{ scaleY: 0.67 }, { rotateZ: '-9deg' }], ...SRC_SHADOW, zIndex: 1 }}>
         <Board position={pos} size={60} />
       </View>
       {/* recognized digital card in front — zIndex keeps it ABOVE the 3D-tilted board, whose
@@ -54,7 +57,7 @@ function MiniPositionArt() {
 }
 
 function MiniSheetArt() {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const rows = [['1', 'e4', 'e5'], ['2', 'Nf3', 'Nc6'], ['3', 'Bb5', 'a6'], ['4', 'Ba4', 'Nf6']];
   return (
     <View className="relative w-[96px] h-[80px]">
@@ -62,7 +65,7 @@ function MiniSheetArt() {
       <View
         className="absolute left-0 top-1 w-[58px] rounded-[5px] overflow-hidden bg-paper border border-paper-line"
         style={{ transform: [{ rotate: '-7deg' }], ...SRC_SHADOW }}>
-        <Text className="px-1.5 pt-1 pb-0.5 text-[5px] text-paper-label font-semibold uppercase">{t('saved.scoreSheet')}</Text>
+        <Text className={'px-1.5 pt-1 pb-0.5 text-[5px] text-paper-label font-semibold ' + upperCls(lang)}>{t('saved.scoreSheet')}</Text>
         {rows.map((r, i) => (
           <View key={i} className="flex-row px-1.5 py-px border-t border-dashed border-paper-line">
             <Text className="w-[7px] text-[5px] text-paper-label">{r[0]}</Text>
@@ -190,7 +193,7 @@ export default function Home() {
       <View className="flex-row items-center justify-between px-5 pb-1">
         <View>
           <Text className="text-[13px] font-medium text-sage">{greeting}</Text>
-          <Text className="text-[26px] font-bold text-ink dark:text-ink-d">Chess Scan</Text>
+          <Text className="text-[26px] font-bold text-ink dark:text-ink-d">ChessCopilot</Text>
         </View>
         <SettingsButton />
       </View>
