@@ -1,5 +1,5 @@
 {
-  "cli": { "version": ">= 5.0.0", "appVersionSource": "remote" },
+  "cli": { "version": ">= 5.0.0", "appVersionSource": "local" },
   "build": {
     "development": {
       "developmentClient": true,
@@ -26,7 +26,19 @@
     }
   },
   "submit": {
-    "production": {},
-    "testflight": {}
+    "production": {
+      "ios": {
+        "appleId": "FILLME-your-apple-id-email",
+        "ascAppId": "FILLME-app-store-connect-app-id",
+        "appleTeamId": "FILLME-apple-team-id"
+      }
+    },
+    "testflight": {
+      "ios": {
+        "appleId": "FILLME-your-apple-id-email",
+        "ascAppId": "FILLME-app-store-connect-app-id",
+        "appleTeamId": "FILLME-apple-team-id"
+      }
+    }
   }
 }

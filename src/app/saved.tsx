@@ -113,7 +113,7 @@ export default function Saved() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      loadGames().then((g) => { if (active) setGames(g); });
+      loadGames().then((g) => { if (active) setGames(g); }).catch(() => { if (active) toast(t('saved.loadFailed')); });
       return () => { active = false; };
     }, []),
   );

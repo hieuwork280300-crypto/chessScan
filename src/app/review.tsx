@@ -63,7 +63,7 @@ function terminalEval(fen: string): number | null {
 function PVRow({ line, selected, badge, mover, onSelect }: {
   line: MultiPVLine; selected: boolean; badge: 'best' | 'yourgame' | null; mover: 'w' | 'b'; onSelect: () => void;
 }) {
-  const { dark } = useApp();
+  const { dark, t, lang } = useApp();
   const cont = line.plies.slice(1, 9).map((p) => p.san).join(' ');
   // Show the eval from the side-to-move's (the player's) point of view, so a winning line reads
   // positive/green — consistent with the eval bar and the verdict.
@@ -85,8 +85,8 @@ function PVRow({ line, selected, badge, mover, onSelect }: {
         <Text className={'text-[15px] font-bold ' + (selected ? 'text-sage' : 'text-ink dark:text-ink-d')} style={{ fontVariant: ['tabular-nums'] }}>
           {line.plies[0]?.san}
         </Text>
-        {badge === 'best' && <View className="ml-auto bg-sage/15 px-1.5 py-0.5 rounded"><Text className="text-[10px] font-bold uppercase text-sage">Best</Text></View>}
-        {badge === 'yourgame' && <View className="ml-auto bg-amber/15 px-1.5 py-0.5 rounded"><Text className="text-[10px] font-bold uppercase text-amber">Your game</Text></View>}
+        {badge === 'best' && <View className="ml-auto bg-sage/15 px-1.5 py-0.5 rounded"><Text className={'text-[10px] font-bold text-sage ' + upperCls(lang)}>{t('gameReview.best')}</Text></View>}
+        {badge === 'yourgame' && <View className="ml-auto bg-amber/15 px-1.5 py-0.5 rounded"><Text className={'text-[10px] font-bold text-amber ' + upperCls(lang)}>{t('gameReview.yourGame')}</Text></View>}
       </View>
       <Text numberOfLines={1} className="mt-1 pl-[56px] text-[12.5px] text-sub dark:text-sub-d" style={{ fontVariant: ['tabular-nums'] }}>{cont} …</Text>
     </Pressable>
@@ -712,10 +712,10 @@ export default function Review() {
           })}
         </ScrollView>
         <View className="flex-row items-center gap-2 mt-2">
-          <NavBtn icon="skipBack" label="Start" onPress={() => goPly(0)} disabled={safePly === 0} />
-          <NavBtn icon="chevronLeft" label="Prev" onPress={() => goPly(safePly - 1)} disabled={safePly === 0} />
-          <NavBtn icon="chevronRight" label="Next" onPress={() => goPly(safePly + 1)} disabled={safePly === plies.length} />
-          <NavBtn icon="skipForward" label="End" onPress={() => goPly(plies.length)} disabled={safePly === plies.length} />
+          <NavBtn icon="skipBack" label={t('gameReview.navStart')} onPress={() => goPly(0)} disabled={safePly === 0} />
+          <NavBtn icon="chevronLeft" label={t('gameReview.navPrev')} onPress={() => goPly(safePly - 1)} disabled={safePly === 0} />
+          <NavBtn icon="chevronRight" label={t('gameReview.navNext')} onPress={() => goPly(safePly + 1)} disabled={safePly === plies.length} />
+          <NavBtn icon="skipForward" label={t('gameReview.navEnd')} onPress={() => goPly(plies.length)} disabled={safePly === plies.length} />
         </View>
       </View>
 

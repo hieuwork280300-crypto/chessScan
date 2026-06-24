@@ -29,9 +29,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO",
-        "android.permission.MODIFY_AUDIO_SETTINGS"
+        "android.permission.CAMERA"
       ]
     },
     "web": {
@@ -61,7 +59,7 @@
           "photosPermission": "Allow ChessCopilot to pick a chess photo from your library."
         }
       ],
-      "expo-audio",
+      ["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false }],
       "expo-asset"
     ],
     "experiments": {
