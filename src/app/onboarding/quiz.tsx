@@ -14,6 +14,7 @@ import { useApp } from '@/lib/AppContext';
 import { fenToPos, squareTopLeft } from '@/lib/board';
 import { PIECE_SVG } from '@/constants/pieces';
 import { C } from '@/constants/colors';
+import { upperCls } from '@/lib/i18n';
 import { saveQuiz } from '@/lib/storage';
 import type { PieceCode, Square } from '@/types/chess';
 
@@ -22,7 +23,7 @@ interface PuzzleMove { from: Square; to: Square; san: string; labelKey: string; 
 interface Question {
   key?: string; kickerKey: string; qKey: string; helpKey: string;
   type?: 'board'; options?: Opt[];
-  fen?: string; moves?: PuzzleMove[]; okKey?: string; mehKey?: string;
+  fen?: string; moves?: PuzzleMove[]; okKey?: string; mehKey?: string; whyKey?: string;
 }
 
 const QUIZ: Question[] = [
@@ -32,15 +33,38 @@ const QUIZ: Question[] = [
     { icon: 'trendingUp', labelKey: 'quiz.level.o3', descKey: 'quiz.level.o3d' },
     { icon: 'crown', labelKey: 'quiz.level.o4', descKey: 'quiz.level.o4d' },
   ] },
-  { type: 'board', kickerKey: 'quiz.puzzle.k', qKey: 'quiz.puzzle.q', helpKey: 'quiz.puzzle.help',
-    // Bishop on b3 wins the queen on d5 via the legal diagonal b3-c4-d5 (the original design had the
-    // bishop on d4, which can't move straight up to d5 — an illegal bishop move).
+  // Three board puzzles ramping easy → medium → hard. Every position + "best" move is verified legal
+  // with chess.js (scripts checked Bxd5 wins the queen, Ne7+ forks, Nf7# is true checkmate). Each
+  // shows a "why" explanation after answering, right or wrong.
+  // EASY — a free, undefended queen: the b3 bishop already eyes d5 (legal diagonal b3-c4-d5).
+  { type: 'board', kickerKey: 'quiz.pz1.k', qKey: 'quiz.pz.q', helpKey: 'quiz.pz.help',
     fen: '6k1/5ppp/8/3q4/8/1B6/5PPP/6K1',
     moves: [
-      { from: 'b3', to: 'd5', san: 'Bxd5', labelKey: 'quiz.puzzle.take', best: true },
-      { from: 'g2', to: 'g3', san: 'g3', labelKey: 'quiz.puzzle.quiet', best: false },
+      { from: 'b3', to: 'd5', san: 'Bxd5', labelKey: 'quiz.pz1.mA', best: true },
+      { from: 'g2', to: 'g3', san: 'g3', labelKey: 'quiz.pz1.mB', best: false },
     ],
-    okKey: 'quiz.puzzle.ok', mehKey: 'quiz.puzzle.meh' },
+    okKey: 'quiz.pz1.ok', mehKey: 'quiz.pz1.meh', whyKey: 'quiz.pz1.why' },
+  // MEDIUM — both candidates are knight CHECKS, so the label alone can't give it away; you must
+  // calculate. The d5 knight is attacked by Nf6, so it must move with tempo:
+  //   Ne7+  forks Kg8 + Rc8 → after the king moves, Nxc8 wins the rook (BEST)
+  //   Nxf6+ looks active (capture + check) but ...gxf6 just trades knights (the tempting red herring)
+  { type: 'board', kickerKey: 'quiz.pz2.k', qKey: 'quiz.pz.q', helpKey: 'quiz.pz.help',
+    fen: '2r3k1/5ppp/5n2/3N4/8/8/5PPP/6K1',
+    moves: [
+      { from: 'd5', to: 'e7', san: 'Ne7+', labelKey: 'quiz.pz2.mA', best: true },
+      { from: 'd5', to: 'f6', san: 'Nxf6+', labelKey: 'quiz.pz2.mB', best: false },
+    ],
+    okKey: 'quiz.pz2.ok', mehKey: 'quiz.pz2.meh', whyKey: 'quiz.pz2.why' },
+  // HARD — mate beats material, and nothing in the labels hints at it: Rxd4 grabs the QUEEN (very
+  // tempting) but Nf7 is smothered mate (king boxed in by its own rook + pawns). The "#" is dropped
+  // from the displayed SAN on purpose so the move doesn't spoil itself.
+  { type: 'board', kickerKey: 'quiz.pz3.k', qKey: 'quiz.pz.q', helpKey: 'quiz.pz.help',
+    fen: '6rk/6pp/8/6N1/3q4/8/5PPP/3R2K1',
+    moves: [
+      { from: 'd1', to: 'd4', san: 'Rxd4', labelKey: 'quiz.pz3.mA', best: false },
+      { from: 'g5', to: 'f7', san: 'Nf7', labelKey: 'quiz.pz3.mB', best: true },
+    ],
+    okKey: 'quiz.pz3.ok', mehKey: 'quiz.pz3.meh', whyKey: 'quiz.pz3.why' },
   { key: 'goal', kickerKey: 'quiz.goal.k', qKey: 'quiz.goal.t', helpKey: 'quiz.goal.s', options: [
     { icon: 'target', labelKey: 'quiz.goal.o1', descKey: 'quiz.goal.o1d' },
     { icon: 'rotate', labelKey: 'quiz.goal.o2', descKey: 'quiz.goal.o2d' },
@@ -56,7 +80,7 @@ const CELL = SZ / 8;
 function BoardQuestion({ q, dark, answered, onAnswer }: {
   q: Question; dark: boolean; answered: boolean; onAnswer: (best: boolean) => void;
 }) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const base = fenToPos(q.fen as string);
   const [chosen, setChosen] = useState<PuzzleMove | null>(null);
   const [done, setDone] = useState(answered);
@@ -137,14 +161,23 @@ function BoardQuestion({ q, dark, answered, onAnswer }: {
             ))}
           </View>
         ) : chosen ? (
-          <View className={'flex-row items-center gap-2.5 rounded-[14px] p-3.5 border ' +
-            (chosen.best ? 'bg-sage/10 dark:bg-sage/20 border-sage/30' : 'bg-amber/10 border-amber/30')}>
-            <View className="w-7 h-7 rounded-full items-center justify-center" style={{ backgroundColor: chosen.best ? C.sage : C.amber }}>
-              <Icon name={chosen.best ? 'check' : 'sparkles'} size={16} strokeWidth={2.5} color="#fff" />
+          <View className="gap-2.5">
+            <View className={'flex-row items-center gap-2.5 rounded-[14px] p-3.5 border ' +
+              (chosen.best ? 'bg-sage/10 dark:bg-sage/20 border-sage/30' : 'bg-amber/10 border-amber/30')}>
+              <View className="w-7 h-7 rounded-full items-center justify-center" style={{ backgroundColor: chosen.best ? C.sage : C.amber }}>
+                <Icon name={chosen.best ? 'check' : 'sparkles'} size={16} strokeWidth={2.5} color="#fff" />
+              </View>
+              <Text className="flex-1 text-[13.5px] font-medium text-ink dark:text-ink-d" style={{ lineHeight: 18 }}>
+                {t(chosen.best ? (q.okKey as string) : (q.mehKey as string))}
+              </Text>
             </View>
-            <Text className="flex-1 text-[13.5px] font-medium text-ink dark:text-ink-d" style={{ lineHeight: 18 }}>
-              {t(chosen.best ? (q.okKey as string) : (q.mehKey as string))}
-            </Text>
+            {/* "Why" — shown after every answer (right OR wrong) so the lesson always lands. */}
+            {q.whyKey && (
+              <View className="rounded-[14px] p-3.5 bg-card dark:bg-card-d border border-line dark:border-line-d">
+                <Text className={'text-[10.5px] font-bold text-sage mb-1 ' + upperCls(lang)} style={{ letterSpacing: 1 }}>{t('quiz.pz.whyLabel')}</Text>
+                <Text className="text-[13px] text-ink dark:text-ink-d" style={{ lineHeight: 19 }}>{t(q.whyKey)}</Text>
+              </View>
+            )}
           </View>
         ) : null}
       </View>
@@ -173,7 +206,7 @@ function OptionCard({ opt, on, onPress, dark }: { opt: Opt; on: boolean; onPress
 }
 
 export default function Quiz() {
-  const { dark, t } = useApp();
+  const { dark, t, lang } = useApp();
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<(number | null)[]>(() => Array(QUIZ.length).fill(null));
   const anim = useRef(new Animated.Value(1)).current;
@@ -226,7 +259,9 @@ export default function Quiz() {
 
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerClassName="px-6 flex-grow justify-center py-5">
         <Animated.View style={{ opacity: anim, transform: [{ translateX }] }}>
-          <Text className="text-[12px] font-bold uppercase text-sage" style={{ letterSpacing: 1.6 }}>{t(cur.kickerKey)}</Text>
+          {/* EN uppercases via CSS; VI does NOT — RN's textTransform drops the second tone mark on
+              stacked-diacritic Vietnamese capitals (e.g. "Đố" → "ĐÔ"). Lowercase VI renders correctly. */}
+          <Text className={'text-[12px] font-bold text-sage ' + upperCls(lang)} style={{ letterSpacing: 1.6 }}>{t(cur.kickerKey)}</Text>
           <Text className="mt-2 text-[25px] font-bold text-ink dark:text-ink-d" style={{ lineHeight: 30, letterSpacing: -0.3 }}>{t(cur.qKey)}</Text>
           <Text className="mt-1.5 text-[14px] text-sub dark:text-sub-d">{t(cur.helpKey)}</Text>
 
