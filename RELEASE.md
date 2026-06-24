@@ -7,23 +7,20 @@ config). Code-side cleanup already applied is listed at the bottom.
 
 ## 🔴 BLOCKERS — must complete before submitting to App Review
 
-### 1. Gemini API key must NOT ship in the build
-The code already supports a keyless proxy path — it auto-switches when `EXPO_PUBLIC_GEMINI_PROXY_URL`
-is set (`src/lib/recognition.ts`). The problem is operational:
-
-- [ ] **Make the Cloudflare Worker proxy actually work.** Gemini geo-blocks Cloudflare egress IPs
-      ("User location is not supported"); the worker needs a US-capable upstream/region before it
-      returns results. Verify a real scan succeeds through the proxy.
-- [ ] **Production build env:** set `EXPO_PUBLIC_GEMINI_PROXY_URL` + `EXPO_PUBLIC_APP_TOKEN`, and leave
-      `EXPO_PUBLIC_GEMINI_API_KEY` **blank**. (Put these in the EAS `production` profile env or EAS
-      secrets — NOT in committed files.)
-- [ ] **Rotate / revoke the leaked key** `AQ.Ab8…` in Google AI Studio — it shipped in builds #9–12
-      and is extractable from the bundle. Treat it as burned.
-- [ ] **Interim hardening** (until proxy is solid): set a Google Cloud quota/budget cap and restrict the
-      key to the iOS bundle id `com.chessscan.app`.
-- [ ] **Verify after build:** unzip the .ipa / check the JS bundle does NOT contain the raw key.
-      ⚠️ If neither key nor proxy is set in the production build, real users get **fake demo games**
-      (mock fallback) — confirm the proxy/key resolves in the actual EAS build env.
+### 1. Gemini API key must NOT ship in the build  — ✅ DONE for the test build
+- [x] **Proxy deployed + wired.** Cloudflare Worker `chess-scan-proxy.hieuwork280300.workers.dev` holds
+      the key server-side; the app calls it with `X-App-Token`. Verified end-to-end (HTTP 200 + Gemini reply).
+- [x] **EAS production env fixed:** `EXPO_PUBLIC_GEMINI_PROXY_URL` + `EXPO_PUBLIC_APP_TOKEN` set,
+      `EXPO_PUBLIC_GEMINI_API_KEY` **deleted** → no Google key ships in the .ipa.
+- [⚠️] **Geo-block — mitigated, NOT fully solved (STOPGAP).** Cloudflare can't pin egress region;
+      Smart Placement lands ~80% of requests on a supported (US) colo, the rest hit an Asia PoP and get
+      `400 "User location is not supported"`. Worked around with a **client retry** on that exact error
+      (`GEO_MAX_RETRIES` in `recognition.ts`) → ~99.97% effective. Fine for TestFlight; **before public
+      launch move the proxy to a US-pinned host** (Cloud Run `us-central1` or Vercel `iad1`) and remove
+      the retry stopgap. Users worldwide are unaffected either way (only the proxy→Gemini hop is US).
+- [ ] **Rotate / revoke the leaked key** `AQ.Ab8…` in Google AI Studio (shipped in builds #9–12) and set
+      a Google Cloud quota/budget cap. ⚠️ Local `.env` still shows the old key — revoke it.
+- [ ] **Verify after build:** unzip the .ipa → confirm the JS bundle has no `AQ.` key.
 
 ### 2. Live, finalized Terms of Service + Privacy Policy
 - [x] Legal docs finalized — published by **Trần Tấn Hiếu** (solo dev), governing law **Vietnam**,

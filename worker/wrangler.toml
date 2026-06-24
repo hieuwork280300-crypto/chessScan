@@ -2,6 +2,13 @@ name = "chess-scan-proxy"
 main = "index.js"
 compatibility_date = "2025-01-01"
 
+# Smart Placement: let Cloudflare run the Worker close to the backend it calls (Gemini), which can
+# move execution off the Asia PoP (SIN/HKG — geo-blocked by Gemini) toward a supported region.
+# Quick attempt to fix "User location is not supported". If it still geo-blocks after a few requests,
+# move the proxy to a US-pinned host (Google Cloud Run us-central1, or Vercel iad1).
+[placement]
+mode = "smart"
+
 # Secrets are NOT set here (they'd be committed). Set them once with:
 #   wrangler secret put GEMINI_KEY   — your Google Gemini API key
 #   wrangler secret put APP_TOKEN    — the shared token (also goes in the app .env as EXPO_PUBLIC_APP_TOKEN)

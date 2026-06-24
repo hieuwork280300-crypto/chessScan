@@ -34,6 +34,11 @@ const REQUEST_TIMEOUT_MS = 22000;
 // Auto-retry transient failures (429 rate limits, 5xx, dropped connections) so the user doesn't
 // have to tap "Analyze" several times to get through.
 const MAX_RETRIES = 2;
+// STOPGAP (Cloudflare proxy): Smart Placement still egresses ~1-in-5 requests from an Asia PoP that
+// Gemini geo-blocks ("User location is not supported", HTTP 400 — returned instantly, pre-inference).
+// A fresh request usually lands on a supported colo, so we retry that specific error several times.
+// REMOVE this once the proxy moves to a US-pinned host (Cloud Run us-central1 / Vercel iad1) — see RELEASE.md.
+const GEO_MAX_RETRIES = 4;
 
 // Thinking budgets. Low keeps the first read fast (~6s); the Pro escalation gets a bigger budget
 // since it only runs on the hard scans. Score sheets keep a moderate budget for move-legality
@@ -202,7 +207,15 @@ async function geminiOnce(model: string, prompt: string, base64: string, tempera
         },
       }),
     });
-    if (!res.ok) throw new Error(`Gemini ${res.status}`);
+    if (!res.ok) {
+      // A 400 with this message = the proxy egressed from a Gemini-blocked region (not a real bad
+      // request). Mark it so callGemini retries (a fresh request usually hits a supported colo).
+      if (res.status === 400) {
+        const body = await res.text().catch(() => '');
+        if (/location is not supported|FAILED_PRECONDITION/i.test(body)) throw new Error('GEMINI_GEO_BLOCKED');
+      }
+      throw new Error(`Gemini ${res.status}`);
+    }
     const data = await res.json();
     const text: string | undefined = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) throw new Error('Gemini: empty response');
@@ -216,15 +229,24 @@ async function geminiOnce(model: string, prompt: string, base64: string, tempera
 // JSON) with backoff — so the user doesn't have to mash the button. Total attempts = MAX_RETRIES+1.
 async function callGemini(model: string, prompt: string, base64: string, temperature = 0, thinkingBudget = 0): Promise<unknown> {
   let lastErr: unknown;
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  let transientTries = 0, geoTries = 0;
+  // Hard cap on total attempts so a persistent failure can never loop forever.
+  for (let total = 0; total < 8; total++) {
     try {
       return await geminiOnce(model, prompt, base64, temperature, thinkingBudget);
     } catch (e) {
       lastErr = e;
-      // Don't retry 4xx (429 quota / 400 bad request) — a backoff window won't clear it, it just
+      // Geo-block (proxy egress region): retry quickly — the 400 is instant and a fresh request
+      // usually lands on a supported colo. STOPGAP for the Cloudflare proxy; see GEO_MAX_RETRIES.
+      if (String(e).includes('GEMINI_GEO_BLOCKED')) {
+        if (geoTries++ >= GEO_MAX_RETRIES) break;
+        await delay(200);
+        continue;
+      }
+      // Don't retry other 4xx (429 quota / real 400) — a backoff window won't clear it, it just
       // wastes time. Retry only genuinely transient failures (5xx, dropped connection, timeout).
-      if (/Gemini 4\d\d/.test(String(e)) || attempt >= MAX_RETRIES) break;
-      await delay(600 * (attempt + 1)); // 600ms, then 1200ms
+      if (/Gemini 4\d\d/.test(String(e)) || transientTries++ >= MAX_RETRIES) break;
+      await delay(600 * transientTries); // 600ms, then 1200ms
     }
   }
   throw lastErr;
