@@ -14,7 +14,7 @@ import { Icon, type IconName } from '@/components/Icon';
 import { SaveGameDialog, type SaveForm } from '@/components/SaveGameDialog';
 import { useApp } from '@/lib/AppContext';
 import { Chess } from 'chess.js';
-import { computeLinePositions, fmtCp, fenToPos, posToFen, whiteShare } from '@/lib/board';
+import { computeLinePositions, evalForMover, fmtCp, fenToPos, posToFen, whiteShare } from '@/lib/board';
 import { GAME_PLIES } from '@/lib/mockData';
 import { sharePGN } from '@/lib/share';
 import { playMoveSound } from '@/lib/sound';
@@ -58,12 +58,15 @@ function terminalEval(fen: string): number | null {
   return 0; // stalemate / insufficient material / other draw
 }
 
-function PVRow({ line, selected, badge, onSelect }: {
-  line: MultiPVLine; selected: boolean; badge: 'best' | 'yourgame' | null; onSelect: () => void;
+function PVRow({ line, selected, badge, mover, onSelect }: {
+  line: MultiPVLine; selected: boolean; badge: 'best' | 'yourgame' | null; mover: 'w' | 'b'; onSelect: () => void;
 }) {
   const { dark } = useApp();
   const cont = line.plies.slice(1, 9).map((p) => p.san).join(' ');
-  const evalPos = line.evalCp >= 0;
+  // Show the eval from the side-to-move's (the player's) point of view, so a winning line reads
+  // positive/green — consistent with the eval bar and the verdict.
+  const cp = evalForMover(line.evalCp, mover);
+  const evalPos = cp >= 0;
   return (
     <Pressable
       onPress={onSelect}
@@ -71,7 +74,7 @@ function PVRow({ line, selected, badge, onSelect }: {
         (selected ? 'bg-sage/10 border-sage' : 'bg-card dark:bg-card-d border-transparent')}>
       <View className="flex-row items-center gap-2.5">
         <Text className={'w-[44px] text-[14px] font-bold ' + (evalPos ? 'text-sage' : 'text-sub dark:text-sub-d')} style={{ fontVariant: ['tabular-nums'] }}>
-          {fmtCp(line.evalCp)}
+          {fmtCp(cp)}
         </Text>
         {selected
           ? <View className="w-3 h-3 rounded-full bg-sage" />
@@ -476,6 +479,8 @@ export default function Review() {
   const bestMove = !isSheet ? lines[0]?.plies?.[0]?.san : undefined;
   const bestCp = lines[0]?.evalCp ?? 0;
   const posTurn = posFen.split(' ')[1] === 'b' ? 'b' : 'w';
+  // The number + its colour read from the side-to-move's point of view (matches the eval bar/verdict).
+  const bestCpView = evalForMover(bestCp, posTurn);
   const winPct = Math.round(posTurn === 'w' ? whiteShare(bestCp) : 100 - whiteShare(bestCp));
   // Plain-language read of the position from the side-to-move's (the user's) point of view — so a
   // glance tells you the opponent just blundered (you're now winning) even from a single photo.
@@ -583,8 +588,8 @@ export default function Review() {
           <View className="rounded-lg bg-sage px-2.5 py-1">
             <Text className="text-white text-[15px] font-bold" style={{ fontVariant: ['tabular-nums'] }}>{bestMove}</Text>
           </View>
-          <Text className="text-[14px] font-bold" style={{ color: bestCp >= 0 ? C.sage : C.neg, fontVariant: ['tabular-nums'] }}>
-            {analyzing ? '…' : fmtCp(bestCp)}
+          <Text className="text-[14px] font-bold" style={{ color: bestCpView >= 0 ? C.sage : C.neg, fontVariant: ['tabular-nums'] }}>
+            {analyzing ? '…' : fmtCp(bestCpView)}
           </Text>
         </View>
       )}
@@ -724,7 +729,7 @@ export default function Review() {
           <View className={(lines.length >= 2 ? 'flex-1 ' : '') + 'rounded-[12px] overflow-hidden border border-line dark:border-line-d'}>
             {lines.map((l, i) => (
               <View key={i} className={(lines.length >= 2 ? 'flex-1 ' : '') + (i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : '')}>
-                <PVRow line={l} selected={sel === i} badge={i === 0 ? (l.badge || 'best') : null} onSelect={() => selectLine(i)} />
+                <PVRow line={l} selected={sel === i} badge={i === 0 ? (l.badge || 'best') : null} mover={posTurn} onSelect={() => selectLine(i)} />
               </View>
             ))}
           </View>

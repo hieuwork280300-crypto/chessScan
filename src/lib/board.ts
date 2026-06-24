@@ -132,6 +132,12 @@ export function fmtCp(cp: number): string {
   return '0.0';
 }
 
+// Engine cp is always White-perspective; flip it to the moving side's point of view so a winning
+// position reads positive/green regardless of who is to move (the player IS the side to move).
+export function evalForMover(cp: number, mover: 'w' | 'b'): number {
+  return mover === 'b' ? -cp : cp;
+}
+
 // White's win-share 0..100 from centipawns (logistic), for the eval bar.
 export function whiteShare(cp: number, scoreMate?: number): number {
   if (scoreMate !== undefined && scoreMate !== null) return scoreMate > 0 ? 100 : 0;
