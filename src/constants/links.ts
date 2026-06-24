@@ -4,9 +4,9 @@
 //
 // TODO(owner): replace the placeholders below with the real hosted URLs (e.g. a Termly page or
 // your own domain) before building for the App Store / Play Store.
-export const TERMS_URL = 'https://chess-scan.app/terms';
-export const PRIVACY_URL = 'https://chess-scan.app/privacy';
-export const SUPPORT_EMAIL = 'support@chess-scan.app';
+export const TERMS_URL = 'https://chesscopilot.app/terms';
+export const PRIVACY_URL = 'https://chesscopilot.app/privacy';
+export const SUPPORT_EMAIL = 'support@chesscopilot.app';
 
 // Where to send users to manage/cancel their subscription (platform-managed).
 export const MANAGE_SUBS_IOS = 'https://apps.apple.com/account/subscriptions';

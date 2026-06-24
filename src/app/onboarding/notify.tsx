@@ -3,6 +3,7 @@
 // this stays Expo-Go-safe and adds no hard native dep). Wire the dep in to make the ask real.
 
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
@@ -42,11 +43,11 @@ export default function Notify() {
         <View className="mt-8 rounded-[20px] p-3.5 bg-card dark:bg-card-d border border-line dark:border-line-d flex-row items-start gap-3"
           style={{ shadowColor: '#463c28', shadowOpacity: 0.14, shadowRadius: 22, shadowOffset: { width: 0, height: 12 } }}>
           <View className="w-9 h-9 rounded-[9px] bg-sage items-center justify-center">
-            <Text style={{ fontSize: 16, color: '#fff', lineHeight: 19 }}>♛</Text>
+            <Image source={require('@/assets/images/logo-mark.png')} style={{ width: 24, height: 24 }} contentFit="contain" />
           </View>
           <View className="flex-1">
             <View className="flex-row items-center justify-between">
-              <Text className="text-[13px] font-bold text-ink dark:text-ink-d">Chess Scan</Text>
+              <Text className="text-[13px] font-bold text-ink dark:text-ink-d">ChessCopilot</Text>
               <Text className="text-[11px] text-sub dark:text-sub-d">{t('nt.now')}</Text>
             </View>
             <Text className="text-[12.5px] mt-0.5 text-ink dark:text-ink-d" style={{ lineHeight: 17 }}>{t('nt.previewBody')}</Text>

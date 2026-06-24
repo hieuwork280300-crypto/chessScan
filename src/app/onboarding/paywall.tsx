@@ -5,12 +5,14 @@
 
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
 import { Icon, type IconName } from '@/components/Icon';
 import { C, sub as subColor } from '@/constants/colors';
 import { useApp } from '@/lib/AppContext';
-import type { TFn } from '@/lib/i18n';
+import { upperCls, type TFn } from '@/lib/i18n';
+import type { Lang } from '@/types/chess';
 import { PLANS, DEFAULT_PLAN_ID, startTrial, restorePurchases, presentRemotePaywall, REMOTE_PAYWALL_ENABLED, type Plan } from '@/lib/purchases';
 import { setOnboardingDone } from '@/lib/storage';
 import { TERMS_URL, PRIVACY_URL } from '@/constants/links';
@@ -22,7 +24,7 @@ const TRIAL: { icon: IconName; tKey: string; dKey: string }[] = [
   { icon: 'star', tKey: 'pw.t3t', dKey: 'pw.t3' },
 ];
 
-function PlanCard({ plan, selected, onPress, t }: { plan: Plan; selected: boolean; onPress: () => void; t: TFn }) {
+function PlanCard({ plan, selected, onPress, t, lang }: { plan: Plan; selected: boolean; onPress: () => void; t: TFn; lang: Lang }) {
   return (
     <Pressable onPress={onPress}
       className={'relative rounded-[18px] p-4 border-2 ' +
@@ -30,7 +32,7 @@ function PlanCard({ plan, selected, onPress, t }: { plan: Plan; selected: boolea
       style={selected ? { shadowColor: C.sage, shadowOpacity: 0.22, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } } : undefined}>
       {plan.ribbonKey && (
         <View className="absolute -top-2.5 right-4 bg-sage px-2 py-0.5 rounded-full" style={{ shadowColor: C.sage, shadowOpacity: 0.4, shadowRadius: 8 }}>
-          <Text className="text-white text-[10px] font-bold uppercase" style={{ letterSpacing: 0.4 }}>{t(plan.ribbonKey)}</Text>
+          <Text className={'text-white text-[10px] font-bold ' + upperCls(lang)} style={{ letterSpacing: 0.4 }}>{t(plan.ribbonKey)}</Text>
         </View>
       )}
       <View className="flex-row items-center gap-3">
@@ -42,7 +44,7 @@ function PlanCard({ plan, selected, onPress, t }: { plan: Plan; selected: boolea
             <Text className="text-[16px] font-bold text-ink dark:text-ink-d">{t(plan.titleKey)}</Text>
             {plan.trialKey && (
               <View className="bg-sage/12 dark:bg-sage/20 px-1.5 py-0.5 rounded">
-                <Text className="text-[9.5px] font-bold uppercase text-sage" style={{ letterSpacing: 0.3 }}>{t(plan.trialKey)}</Text>
+                <Text className={'text-[9.5px] font-bold text-sage ' + upperCls(lang)} style={{ letterSpacing: 0.3 }}>{t(plan.trialKey)}</Text>
               </View>
             )}
           </View>
@@ -60,7 +62,7 @@ function PlanCard({ plan, selected, onPress, t }: { plan: Plan; selected: boolea
 }
 
 export default function Paywall() {
-  const { dark, t, toast, refreshEntitlement } = useApp();
+  const { dark, t, toast, refreshEntitlement, lang } = useApp();
   // `gate=1` means the paywall was opened as a feature lock from inside the app (not onboarding).
   const { gate } = useLocalSearchParams<{ gate?: string }>();
   const isGate = gate === '1';
@@ -142,7 +144,7 @@ export default function Paywall() {
             <View pointerEvents="none" style={{ position: 'absolute', width: 150, height: 150, borderRadius: 75, backgroundColor: C.sage, opacity: 0.18 }} />
             <View className="w-[68px] h-[68px] rounded-[20px] bg-sage items-center justify-center"
               style={{ shadowColor: C.sage, shadowOpacity: 0.34, shadowRadius: 22, shadowOffset: { width: 0, height: 8 } }}>
-              <Text style={{ fontSize: 40, color: '#fff', lineHeight: 44 }}>♛</Text>
+              <Image source={require('@/assets/images/logo-mark.png')} style={{ width: 46, height: 46 }} contentFit="contain" />
             </View>
           </View>
           <Text className="mt-4 text-[26px] font-bold text-center text-ink dark:text-ink-d" style={{ lineHeight: 30, letterSpacing: -0.3 }}>
@@ -175,7 +177,7 @@ export default function Paywall() {
         <Text className="mt-6 mb-3 text-[14px] font-bold text-ink dark:text-ink-d">{t('pw.choosePlan')}</Text>
         <View className="gap-3">
           {PLANS.map((p) => (
-            <PlanCard key={p.id} plan={p} selected={planId === p.id} onPress={() => setPlanId(p.id)} t={t} />
+            <PlanCard key={p.id} plan={p} selected={planId === p.id} onPress={() => setPlanId(p.id)} t={t} lang={lang} />
           ))}
         </View>
 

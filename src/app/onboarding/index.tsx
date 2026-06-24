@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
@@ -120,9 +121,9 @@ export default function Welcome() {
     <Screen edges={{ top: true, bottom: true }}>
       <View className="flex-row items-center gap-2 px-7 pt-1">
         <View className="w-7 h-7 rounded-lg bg-sage items-center justify-center">
-          <Text style={{ fontSize: 15, color: '#fff', lineHeight: 18 }}>♛</Text>
+          <Image source={require('@/assets/images/logo-mark.png')} style={{ width: 19, height: 19 }} contentFit="contain" />
         </View>
-        <Text className="text-[15px] font-bold text-ink dark:text-ink-d">Chess Scan</Text>
+        <Text className="text-[15px] font-bold text-ink dark:text-ink-d">ChessCopilot</Text>
       </View>
 
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerClassName="px-7 flex-grow justify-center">

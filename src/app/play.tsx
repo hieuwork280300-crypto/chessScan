@@ -17,6 +17,7 @@ import { EvalBar } from '@/components/EvalBar';
 import { Icon, type IconName } from '@/components/Icon';
 import { SaveGameDialog, type SaveForm } from '@/components/SaveGameDialog';
 import { useApp } from '@/lib/AppContext';
+import { upperCls } from '@/lib/i18n';
 import { fenToPos, fmtCp, whiteShare } from '@/lib/board';
 import { sharePGN } from '@/lib/share';
 import { playMoveSound } from '@/lib/sound';
@@ -61,7 +62,7 @@ const PROMO: { p: 'q' | 'r' | 'b' | 'n'; label: string }[] = [
 export default function Play() {
   const params = useLocalSearchParams<{ fen?: string; title?: string; moves?: string }>();
   const initialFen = params.fen && params.fen.split(' ').length >= 4 ? params.fen : STARTING_FEN;
-  const { t, dark, toast } = useApp();
+  const { t, dark, toast, lang } = useApp();
   const insets = useSafeAreaInsets();
   const { analyze, stop } = useEngine();
 
@@ -201,7 +202,7 @@ export default function Play() {
     toast(ok ? t('save.saved') : t('save.failed'));
   }
   async function exportPgn() {
-    const ok = await sharePGN(buildGame(), 'chess-scan-game.pgn');
+    const ok = await sharePGN(buildGame(), 'chesscopilot-game.pgn');
     toast(ok ? t('gameReview.exported') : t('gameReview.exportFailed'));
   }
 
@@ -290,7 +291,7 @@ export default function Play() {
       ) : bestSan ? (
         <View className="items-center mt-2.5">
           <View className="flex-row items-center justify-center gap-2">
-            <Text className="text-[12px] font-semibold uppercase text-sub dark:text-sub-d" style={{ letterSpacing: 0.6 }}>{t('gameReview.bestMove')}</Text>
+            <Text className={'text-[12px] font-semibold text-sub dark:text-sub-d ' + upperCls(lang)} style={{ letterSpacing: 0.6 }}>{t('gameReview.bestMove')}</Text>
             <View className="rounded-lg bg-sage px-2.5 py-1"><Text className="text-white text-[15px] font-bold" style={{ fontVariant: ['tabular-nums'] }}>{bestSan}</Text></View>
             <Text className="text-[14px] font-bold" style={{ color: bestCp >= 0 ? C.sage : C.neg, fontVariant: ['tabular-nums'] }}>{analyzing ? '…' : fmtCp(bestCp)}</Text>
           </View>

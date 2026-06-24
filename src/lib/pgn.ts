@@ -61,7 +61,7 @@ export function buildPGN(game: SavedGame): string {
     tags.push(`[FEN "${game.startFen}"]`);
     tags.push(`[SetUp "1"]`);
   }
-  tags.push(`[Generator "Chess Scan App v1.0"]`);
+  tags.push(`[Generator "ChessCopilot App v1.0"]`);
   const body = formatMoveList(game.plies || [], result, game.startFen);
   return tags.join('\n') + '\n\n' + body + '\n';
 }

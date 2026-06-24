@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Chess Scan",
+    "name": "ChessCopilot",
     "slug": "chess-scan",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,6 +10,11 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.chessscan.app",
+      "buildNumber": "13",
+      "icon": {
+        "light": "./assets/images/icon.png",
+        "dark": "./assets/images/icon-dark.png"
+      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -24,7 +29,9 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "android.permission.CAMERA"
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },
     "web": {
@@ -37,23 +44,21 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#5C7A6B",
-          "android": {
-            "image": "./assets/images/splash-icon.png",
-            "imageWidth": 76
-          }
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 120
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Chess Scan to use the camera to scan boards and score sheets.",
+          "cameraPermission": "Allow ChessCopilot to use the camera to scan boards and score sheets.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Chess Scan to pick a chess photo from your library."
+          "photosPermission": "Allow ChessCopilot to pick a chess photo from your library."
         }
       ],
       "expo-audio",
@@ -66,14 +71,15 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "bca0e5ad-2046-4495-ac1b-2a789448b143"
+        "projectId": "3f3d1d8f-c2b9-4b1f-aab8-f17bf824e2c5"
       }
     },
     "runtimeVersion": {
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/bca0e5ad-2046-4495-ac1b-2a789448b143"
-    }
+      "url": "https://u.expo.dev/3f3d1d8f-c2b9-4b1f-aab8-f17bf824e2c5"
+    },
+    "owner": "hieutran280300"
   }
 }

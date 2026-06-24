@@ -6,7 +6,7 @@ import * as Clipboard from 'expo-clipboard';
 import { buildPGN } from '@/lib/pgn';
 import type { SavedGame } from '@/types/chess';
 
-export async function sharePGN(game: SavedGame, filename = 'chess-scan-game.pgn'): Promise<boolean> {
+export async function sharePGN(game: SavedGame, filename = 'chesscopilot-game.pgn'): Promise<boolean> {
   try {
     const pgn = buildPGN(game);
     const uri = (FileSystem.cacheDirectory ?? FileSystem.documentDirectory ?? '') + filename;

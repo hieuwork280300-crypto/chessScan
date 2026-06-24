@@ -6,6 +6,7 @@
 
 import { useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 
 import { Screen } from '@/components/ui/Screen';
@@ -13,6 +14,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { C } from '@/constants/colors';
+import { upperCls } from '@/lib/i18n';
 import { restorePurchases } from '@/lib/purchases';
 import { TERMS_URL, PRIVACY_URL, MANAGE_SUBS_IOS, MANAGE_SUBS_ANDROID } from '@/constants/links';
 
@@ -25,7 +27,7 @@ const BENEFITS: { key: string; glyph: string }[] = [
 ];
 
 export default function Subscription() {
-  const { t, entitled, refreshEntitlement, toast } = useApp();
+  const { t, entitled, refreshEntitlement, toast, lang } = useApp();
   const [restoring, setRestoring] = useState(false);
 
   async function onRestore() {
@@ -55,7 +57,7 @@ export default function Subscription() {
         {/* status card */}
         <View className="mt-2 rounded-[20px] bg-card dark:bg-card-d border border-line dark:border-line-d px-5 py-6 items-center">
           <View className="w-16 h-16 rounded-2xl items-center justify-center bg-sage">
-            <Text style={{ fontSize: 34, color: '#fff', lineHeight: 40 }}>♛</Text>
+            <Image source={require('@/assets/images/logo-mark.png')} style={{ width: 44, height: 44 }} contentFit="contain" />
           </View>
           <Text className="mt-3 text-[18px] font-bold text-ink dark:text-ink-d">{t('sub.proName')}</Text>
           <View className={'mt-2 px-3 py-1 rounded-full ' + (entitled ? 'bg-sage/15' : 'bg-black/5 dark:bg-white/10')}>
@@ -69,7 +71,7 @@ export default function Subscription() {
         </View>
 
         {/* benefits */}
-        <Text className="mt-7 px-1 pb-2 text-[12px] font-semibold uppercase tracking-wide text-sub dark:text-sub-d">
+        <Text className={'mt-7 px-1 pb-2 text-[12px] font-semibold tracking-wide text-sub dark:text-sub-d ' + upperCls(lang)}>
           {t('sub.benefitsTitle')}
         </Text>
         <View className="rounded-2xl bg-card dark:bg-card-d border border-line dark:border-line-d px-4">

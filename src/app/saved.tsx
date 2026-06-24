@@ -124,7 +124,7 @@ export default function Saved() {
     else toast(t('saved.deleteFailed'));
   }
   async function exportGame(g: SavedGame) {
-    const ok = await sharePGN(g, g.type === 'P' ? 'chess-scan-position.pgn' : 'chess-scan-game.pgn');
+    const ok = await sharePGN(g, g.type === 'P' ? 'chesscopilot-position.pgn' : 'chesscopilot-game.pgn');
     if (ok) toast(t('gameReview.exported'));
   }
   function openSortMenu() {
