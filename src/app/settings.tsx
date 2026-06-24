@@ -15,13 +15,15 @@ import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { scanUsageSummary } from '@/lib/scanLimit';
 import { C, sub } from '@/constants/colors';
+import { upperCls } from '@/lib/i18n';
 import { TERMS_URL, PRIVACY_URL, SUPPORT_EMAIL } from '@/constants/links';
 import type { Lang } from '@/types/chess';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const { lang } = useApp();
   return (
     <View className="mt-6">
-      <Text className="px-5 pb-2 text-[12px] font-semibold tracking-wide uppercase text-sub dark:text-sub-d">{title}</Text>
+      <Text className={'px-5 pb-2 text-[12px] font-semibold tracking-wide text-sub dark:text-sub-d ' + upperCls(lang)}>{title}</Text>
       <View className="mx-4 rounded-2xl bg-card dark:bg-card-d border border-line dark:border-line-d overflow-hidden">
         {children}
       </View>

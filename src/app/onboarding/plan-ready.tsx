@@ -9,6 +9,7 @@ import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { Icon, type IconName } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { loadQuiz } from '@/lib/storage';
+import { upperCls } from '@/lib/i18n';
 import { C } from '@/constants/colors';
 
 const ROWS: { icon: IconName; key: string }[] = [
@@ -18,7 +19,7 @@ const ROWS: { icon: IconName; key: string }[] = [
 ];
 
 export default function PlanReady() {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const [reflect, setReflect] = useState<string | null>(null); // the quiz goal/level i18n key
   useEffect(() => { loadQuiz().then((q) => setReflect(q.goal ?? q.level ?? null)); }, []);
   const titleLines = t('pr.title').split('\n');
@@ -35,7 +36,7 @@ export default function PlanReady() {
             </View>
           </View>
           <View className="mt-5 px-2.5 py-1 rounded-full bg-sage/12 dark:bg-sage/20">
-            <Text className="text-[11px] font-bold uppercase text-sage" style={{ letterSpacing: 1.3 }}>{t('pr.badge')}</Text>
+            <Text className={'text-[11px] font-bold text-sage ' + upperCls(lang)} style={{ letterSpacing: 1.3 }}>{t('pr.badge')}</Text>
           </View>
           <Text className="mt-3 text-[27px] font-bold text-center text-ink dark:text-ink-d" style={{ lineHeight: 31, letterSpacing: -0.3 }}>
             {titleLines.join('\n')}

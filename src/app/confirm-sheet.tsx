@@ -18,6 +18,7 @@ import { SettingsButton } from '@/components/ui/SettingsButton';
 import { Board } from '@/components/Board';
 import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
+import { upperCls } from '@/lib/i18n';
 import { computeLinePositions, fenToPos } from '@/lib/board';
 import { fenBeforeCell, legalDestsFrom, sanForMove, validateSheet } from '@/lib/validation';
 import { STD_FEN } from '@/constants/chess';
@@ -48,7 +49,7 @@ function pliesToMoves(plies: Ply[]): SheetMove[] {
 }
 
 export default function ConfirmSheet() {
-  const { dark, t } = useApp();
+  const { dark, t, lang } = useApp();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
 
@@ -270,7 +271,7 @@ export default function ConfirmSheet() {
                 <View className="rounded-[10px] overflow-hidden border border-line dark:border-line-d">
                   <Board position={boardPos} size={tileSize} dark={dark} arrows={boardArrows} />
                 </View>
-                <Text className="mt-1.5 text-[11px] font-semibold uppercase tracking-wide text-sub dark:text-sub-d">{t('csheet.board')}</Text>
+                <Text className={'mt-1.5 text-[11px] font-semibold tracking-wide text-sub dark:text-sub-d ' + upperCls(lang)}>{t('csheet.board')}</Text>
               </View>
               <Pressable onPress={() => setInspecting(true)} className="active:opacity-90">
                 <View className="rounded-[10px] overflow-hidden border border-line dark:border-line-d" style={{ width: tileSize, height: tileSize }}>
@@ -279,7 +280,7 @@ export default function ConfirmSheet() {
                     <Icon name="maximize" size={15} strokeWidth={2} color={C.white} />
                   </View>
                 </View>
-                <Text className="mt-1.5 text-[11px] font-semibold uppercase tracking-wide text-sub dark:text-sub-d">{t('csheet.original')}</Text>
+                <Text className={'mt-1.5 text-[11px] font-semibold tracking-wide text-sub dark:text-sub-d ' + upperCls(lang)}>{t('csheet.original')}</Text>
               </Pressable>
             </View>
             <View className="mt-2.5">{statusBlock}</View>
@@ -297,7 +298,7 @@ export default function ConfirmSheet() {
       {/* move grid (paged) */}
       <View className="flex-1 px-6">
         <View className="flex-row items-center justify-between px-1 pb-1.5">
-          <Text className="text-[12px] font-semibold uppercase tracking-wide text-sub dark:text-sub-d">{t('csheet.recognized')}</Text>
+          <Text className={'text-[12px] font-semibold tracking-wide text-sub dark:text-sub-d ' + upperCls(lang)}>{t('csheet.recognized')}</Text>
           <View className="flex-row items-center gap-1">
             <Pressable onPress={() => setPage((p) => Math.max(0, p - 1))} disabled={safePage === 0} hitSlop={6} className="w-6 h-6 items-center justify-center">
               <Icon name="chevronLeft" size={15} color={subColor(dark)} />
@@ -312,8 +313,8 @@ export default function ConfirmSheet() {
         </View>
         <View className="flex-row px-1 pb-1">
           <Text className="w-[28px] text-[12px] font-semibold uppercase text-sub dark:text-sub-d">#</Text>
-          <Text className="flex-1 px-3 text-[12px] font-semibold uppercase text-sub dark:text-sub-d">{t('save.white')}</Text>
-          <Text className="flex-1 px-3 text-[12px] font-semibold uppercase text-sub dark:text-sub-d">{t('save.black')}</Text>
+          <Text className={'flex-1 px-3 text-[12px] font-semibold text-sub dark:text-sub-d ' + upperCls(lang)}>{t('save.white')}</Text>
+          <Text className={'flex-1 px-3 text-[12px] font-semibold text-sub dark:text-sub-d ' + upperCls(lang)}>{t('save.black')}</Text>
         </View>
         <View className="flex-1" onLayout={(e) => setGridH(e.nativeEvent.layout.height)}>
           <View className="rounded-[12px] border border-line dark:border-line-d bg-card dark:bg-card-d overflow-hidden">

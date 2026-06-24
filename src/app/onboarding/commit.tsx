@@ -8,6 +8,7 @@ import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { Icon, type IconName } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { loadQuiz } from '@/lib/storage';
+import { upperCls } from '@/lib/i18n';
 import { C } from '@/constants/colors';
 
 export default function Commit() {
@@ -34,7 +35,7 @@ export default function Commit() {
     <Screen edges={{ top: true, bottom: true }}>
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false} contentContainerClassName="px-7 flex-grow justify-center">
         <View>
-          <Text className="text-[12px] font-bold uppercase text-sage" style={{ letterSpacing: 1.6 }}>{t('cm.kicker')}</Text>
+          <Text className={'text-[12px] font-bold text-sage ' + upperCls(lang)} style={{ letterSpacing: 1.6 }}>{t('cm.kicker')}</Text>
           <Text className="mt-2 text-[27px] font-bold text-ink dark:text-ink-d" style={{ lineHeight: 30, letterSpacing: -0.3 }}>
             {titleLines.join('\n')}
           </Text>
