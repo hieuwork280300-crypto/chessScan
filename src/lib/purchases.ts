@@ -99,16 +99,19 @@ export interface Plan {
 
 // Tiers are differentiated by an HONEST, clearly-stated daily scan allowance (never marketed as
 // "unlimited" — every scan is a paid API call, so the limit is real and shown up front). The numbers
-// are generous enough that a normal club player (a few scans/day) never hits them. Display fallback;
-// real prices come from RevenueCat offerings on a dev/prod build.
+// are generous enough that a normal club player (a few scans/day) never hits them. Yearly is Pro's
+// allowance billed annually — the best-value option. Display fallback; real prices come from
+// RevenueCat offerings on a dev/prod build.
 export const PLANS: Plan[] = [
-  { id: 'casual', titleKey: 'pw.casual', scansPerDay: 15, then: true, price: '$4.99', perKey: 'pw.perMonth', trialKey: 'pw.freeTrial', trialDays: 3 },
-  { id: 'pro', titleKey: 'pw.pro', scansPerDay: 50, then: true, price: '$9.99', perKey: 'pw.perMonth', ribbonKey: 'pw.bestValue', trialKey: 'pw.freeTrial', trialDays: 3 },
+  { id: 'casual', titleKey: 'pw.casual', scansPerDay: 20, then: true, price: '$4.99', perKey: 'pw.perMonth', trialKey: 'pw.freeTrial', trialDays: 3 },
+  { id: 'pro', titleKey: 'pw.pro', scansPerDay: 50, then: true, price: '$9.99', perKey: 'pw.perMonth', trialKey: 'pw.freeTrial', trialDays: 3 },
+  { id: 'yearly', titleKey: 'pw.yearly', scansPerDay: 50, then: true, price: '$49.99', perKey: 'pw.perYear', ribbonKey: 'pw.bestValue', trialKey: 'pw.freeTrial', trialDays: 3 },
 ];
 
-export const DEFAULT_PLAN_ID = 'pro';
-// Tier id → daily scan allowance. Single source of truth shared with lib/scanLimit.
-export const TIER_SCANS: Record<string, number> = { casual: 15, pro: 50 };
+// Pre-select the best-value annual plan (lowest effective monthly price; carries the ribbon).
+export const DEFAULT_PLAN_ID = 'yearly';
+// Tier id → daily scan allowance. Single source of truth shared with lib/scanLimit. yearly == pro.
+export const TIER_SCANS: Record<string, number> = { casual: 20, pro: 50, yearly: 50 };
 
 const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -129,8 +132,9 @@ function saveTierFromCustomerInfo(customerInfo: unknown): void {
     };
     const prod = ci?.entitlements?.active?.[ENTITLEMENT_ID]?.productIdentifier;
     const blob = [prod, ...(ci?.activeSubscriptions ?? [])].filter(Boolean).join(' ').toLowerCase();
-    if (blob.includes('pro')) saveTier('pro');
-    else if (blob.includes('casual')) saveTier('casual');
+    if (blob.includes('casual')) saveTier('casual');
+    else if (blob.includes('year') || blob.includes('annual')) saveTier('yearly');
+    else if (blob.includes('pro')) saveTier('pro');
   } catch { /* leave the default tier */ }
 }
 

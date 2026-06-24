@@ -3,16 +3,17 @@
 // row is fully wired: name opens an edit sheet, color/language are inline segmented controls, and the
 // subscription row opens the dedicated /subscription hub.
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 
 import { Screen } from '@/components/ui/Screen';
 import { IconButton } from '@/components/ui/IconButton';
 import { Segmented } from '@/components/ui/Segmented';
 import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
+import { scanUsageSummary } from '@/lib/scanLimit';
 import { C, sub } from '@/constants/colors';
 import { TERMS_URL, PRIVACY_URL, SUPPORT_EMAIL } from '@/constants/links';
 import type { Lang } from '@/types/chess';
@@ -50,6 +51,39 @@ function Row({ label, value, control, onPress, last }: {
     <Pressable onPress={onPress} className={cls + ' active:bg-black/5 dark:active:bg-white/5'}>
       {content}
     </Pressable>
+  );
+}
+
+// Daily scan-usage meter for the Subscription section: a progress bar of today's scans against the
+// plan's allowance + when it resets (the count is keyed to the local calendar day → next midnight).
+function ScanUsageMeter() {
+  const { t } = useApp();
+  const [u, setU] = useState<{ used: number; limit: number; left: number; resetsInMs: number } | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      scanUsageSummary().then((s) => { if (active) setU(s); }).catch(() => {});
+      return () => { active = false; };
+    }, []),
+  );
+  if (!u) return null;
+  const pct = u.limit > 0 ? Math.min(1, u.used / u.limit) : 0;
+  const h = Math.floor(u.resetsInMs / 3_600_000);
+  const m = Math.floor((u.resetsInMs % 3_600_000) / 60_000);
+  return (
+    <View className="px-4 pt-3 pb-3.5">
+      <View className="flex-row items-center justify-between mb-2">
+        <Text className="text-[15px] text-ink dark:text-ink-d">{t('settings.scanUsage')}</Text>
+        <Text className="text-[15px] font-semibold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>
+          {u.used}/{u.limit}
+        </Text>
+      </View>
+      <View className="h-2 rounded-full overflow-hidden bg-line dark:bg-line-d flex-row">
+        <View className="bg-sage" style={{ flex: pct }} />
+        <View style={{ flex: 1 - pct }} />
+      </View>
+      <Text className="mt-2 text-[12px] text-sub dark:text-sub-d">{t('settings.scansResetIn', { h, m })}</Text>
+    </View>
   );
 }
 
@@ -94,7 +128,8 @@ export default function Settings() {
 
         <Section title={t('settings.subscription')}>
           <Row label={t('sub.title')} value={entitled ? t('settings.pro') : t('settings.free')}
-            onPress={() => router.push('/subscription')} last />
+            onPress={() => router.push('/subscription')} last={!entitled} />
+          {entitled && <ScanUsageMeter />}
         </Section>
 
         <Section title={t('settings.about')}>

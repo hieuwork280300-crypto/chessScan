@@ -1,5 +1,5 @@
-// Paywall — two HONEST scan tiers (Casual 15/day, Pro 50/day), each with its daily allowance shown
-// up front (never "unlimited"). Hero, full Pro feature list, "how the trial works" timeline, and the
+// Paywall — HONEST scan plans (Casual 20/day, Pro 50/day monthly, Yearly 50/day), each with its daily
+// allowance shown up front (never "unlimited"). Hero, full Pro feature list, "how the trial works" and the
 // tier cards. Purchases via lib/purchases (stub in Expo Go). Logic (gate / entitlement / onboarding
 // done) preserved.
 
@@ -180,7 +180,7 @@ export default function Paywall() {
           {busy ? <ActivityIndicator color="#fff" /> : <Text className="text-white text-[17px] font-bold">{t('pw.ctaTrial')}</Text>}
         </Pressable>
         <Text className="text-center text-[10px] mt-2.5 text-sub dark:text-sub-d" style={{ lineHeight: 14 }}>
-          {t('pw.disc', { price: selected.price })}
+          {t('pw.disc', { price: selected.price + t(selected.perKey) })}
         </Text>
         <View className="flex-row items-center justify-center mt-2 gap-2">
           <Pressable onPress={restore} hitSlop={10} className="px-1 py-1"><Text className="text-sage text-[12px] font-medium">{t('pw.restore')}</Text></Pressable>

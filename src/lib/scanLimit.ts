@@ -1,6 +1,6 @@
 // Per-tier daily scan limit. Each scan is a paid Gemini API call, so each plan grants an HONEST,
-// clearly-shown number of scans per day (Casual 15 / Pro 50 — see lib/purchases). This is the real,
-// advertised limit (never marketed as "unlimited"), counted locally per calendar day and reset daily.
+// clearly-shown number of scans per day (Casual 20 / Pro & Yearly 50 — see lib/purchases). This is the
+// real, advertised limit (never marketed as "unlimited"), counted locally per calendar day, reset daily.
 
 import { loadScanUsage, saveScanUsage, loadTier } from '@/lib/storage';
 import { TIER_SCANS } from '@/lib/purchases';
@@ -58,4 +58,14 @@ export async function canScan(): Promise<boolean> {
 // Count one real (non-mock) scan against today's allowance.
 export async function recordScan(): Promise<void> {
   await saveScanUsage({ date: todayKey(), count: (await usedToday()) + 1 });
+}
+
+// Snapshot for the Settings usage meter: how many of today's allowance is used, and how long until it
+// resets. The count is keyed by local calendar day, so it resets at the next local midnight.
+export async function scanUsageSummary(): Promise<{ used: number; limit: number; left: number; resetsInMs: number }> {
+  const { limit } = await limitForTier();
+  const used = await usedToday();
+  const now = new Date();
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+  return { used, limit, left: Math.max(0, limit - used), resetsInMs: nextMidnight.getTime() - now.getTime() };
 }
