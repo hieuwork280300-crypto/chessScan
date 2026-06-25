@@ -32,7 +32,7 @@ const lc = (v?: string) => (v || '').toLowerCase();
 
 function sortGames(list: SavedGame[], sort: SortId): SavedGame[] {
   const a = [...list];
-  if (sort === 'played') a.sort((x, y) => lc(y.datePlayed).localeCompare(lc(x.datePlayed)) || ts(y) - ts(x));
+  if (sort === 'played') a.sort((x, y) => lc(y.date).localeCompare(lc(x.date)) || ts(y) - ts(x));
   else if (sort === 'event') a.sort((x, y) => lc(x.event).localeCompare(lc(y.event)) || ts(y) - ts(x));
   else if (sort === 'players') a.sort((x, y) => lc(x.white).localeCompare(lc(y.white)) || ts(y) - ts(x));
   else if (sort === 'result') a.sort((x, y) => lc(x.result).localeCompare(lc(y.result)) || ts(y) - ts(x));

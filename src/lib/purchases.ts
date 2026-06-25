@@ -219,11 +219,12 @@ export async function isSubscribed(): Promise<boolean> {
   }
 }
 
-// Whether to attempt the REMOTE RevenueCat paywall instead of the bundled custom one. True only in a
-// real, RC-configured build (keys present) with the UI module linked, and when the user isn't already
-// granted access (dev unlock / free-access testers keep seeing the custom paywall). False here → the
-// caller renders paywall.tsx exactly as before.
-export const REMOTE_PAYWALL_ENABLED = REAL_IAP_AVAILABLE && !!RCUI && !GRANT_ACCESS;
+// Whether to attempt the REMOTE RevenueCat paywall instead of the bundled custom one. We DISABLE it:
+// the custom paywall (app/onboarding/paywall.tsx) is the intended, designed UI and still does real
+// purchases via startTrial(). The remote paywall would otherwise show RevenueCat's bare default
+// template (no paywall designed in the dashboard). To use a dashboard-designed paywall instead, restore
+// the capability check: `REAL_IAP_AVAILABLE && !!RCUI && !GRANT_ACCESS`.
+export const REMOTE_PAYWALL_ENABLED: boolean = false;
 
 // Present RevenueCat's remote paywall (the dashboard-designed one). Returns:
 //   available=false → it couldn't be shown (not configured, no offering/paywall designed yet, or it

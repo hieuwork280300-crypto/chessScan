@@ -23,6 +23,15 @@ export interface ScanState {
   sheetMoves?: SheetMove[];    // raw recognized moves — editable + re-validatable in confirm-sheet
   uncertainMoves?: number[];   // OCR-flagged move numbers (amber)
   sheetMeta?: SheetMeta;       // header fields read off the sheet (players/date/event/round)
+
+  // Set only when review is opened from a SAVED game (via games.openGame), NOT a fresh scan:
+  //  • editId — the saved game's id, so re-saving UPDATES it instead of creating a duplicate.
+  //  • saved  — its stored PGN metadata, so the Save dialog pre-fills (an edit preserves event/etc.).
+  editId?: string;
+  saved?: {
+    title?: string; event?: string; site?: string; date?: string;
+    round?: string; white?: string; black?: string; result?: string;
+  };
 }
 
 let current: ScanState | null = null;

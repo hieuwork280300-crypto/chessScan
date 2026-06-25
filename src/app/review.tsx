@@ -263,8 +263,22 @@ export default function Review() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, posFen]);
 
-  // Prefill the Save form from the sheet's scanned header (players/date/event/round/result).
+  // Prefill the Save form: from a re-opened saved game's stored metadata (so an edit preserves
+  // event/site/round/players/result), else from a fresh sheet's scanned header.
   const saveDefaults = useMemo<Partial<SaveForm> | undefined>(() => {
+    const rmap: Record<string, Result> = { '1-0': '1-0', '0-1': '0-1', '1/2-1/2': '½-½', '½-½': '½-½' };
+    const s = scan?.saved;
+    if (s) {
+      const d: Partial<SaveForm> = {};
+      if (s.event) d.event = s.event;
+      if (s.site) d.site = s.site;
+      if (s.date) d.date = s.date;
+      if (s.round) d.round = s.round;
+      if (s.white) d.white = s.white;
+      if (s.black) d.black = s.black;
+      if (s.result && rmap[s.result]) d.result = rmap[s.result];
+      return Object.keys(d).length ? d : undefined;
+    }
     if (!isSheet || scan?.mode !== 'sheet') return undefined;
     const m = scan.sheetMeta;
     const d: Partial<SaveForm> = {};
@@ -273,7 +287,6 @@ export default function Review() {
     if (m?.event) d.event = m.event;
     if (m?.date) d.date = m.date;
     if (m?.round) d.round = m.round;
-    const rmap: Record<string, Result> = { '1-0': '1-0', '0-1': '0-1', '1/2-1/2': '½-½', '½-½': '½-½' };
     if (scan.result && rmap[scan.result]) d.result = rmap[scan.result];
     return Object.keys(d).length ? d : undefined;
   }, [isSheet, scan]);
@@ -288,6 +301,9 @@ export default function Review() {
   const [showSave, setShowSave] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [meta, setMeta] = useState<SaveForm | null>(null);
+  // Set when this review was opened from a SAVED game: re-saving UPDATES that game (same id) instead of
+  // creating a duplicate. After the first save of a fresh scan we pin its new id here for the same reason.
+  const [editId, setEditId] = useState<string | undefined>(scan?.editId);
 
   const stripRef = useRef<ScrollView>(null);
   const chipX = useRef<number[]>([]);
@@ -382,6 +398,11 @@ export default function Review() {
           setGameEvals([...cps]);
           setGameReview(reviewGame(sheetPlies, cps.map((cp) => ({ cp })), startWhite));
         }
+        // Yield to the event loop each move. The native engine resolves its promise on a microtask, so
+        // without this the whole-game review runs as ONE long task that starves macrotask timers (the
+        // "Saved" toast's auto-dismiss fired ~10s late) and blocks taps. A real setTimeout(0) macrotask
+        // breaks the loop into per-move chunks so timers and touches get serviced in between.
+        await new Promise((r) => setTimeout(r, 0));
       }
       reviewingRef.current = false;
       if (cancelled) return;
@@ -517,7 +538,7 @@ export default function Review() {
     if (x != null) stripRef.current?.scrollTo({ x: Math.max(0, x - 120), animated: true });
   }
 
-  function buildGame(form?: SaveForm | null): SavedGame {
+  function buildGame(form?: Partial<SaveForm> | null): SavedGame {
     return {
       id: newGameId(), type: (isSheet ? 'S' : 'P') as 'S' | 'P', title: form?.title || title,
       event: form?.event || (isSheet ? undefined : 'Position scan'),
@@ -531,24 +552,28 @@ export default function Review() {
     setMeta(form);
     if (form.title) setTitle(form.title);
     setShowSave(false);
+    // Reuse the id when editing a saved game (or after this scan's first save) so addGame UPDATES it
+    // rather than adding a duplicate every time the user re-saves.
+    const id = editId ?? newGameId();
+    if (!editId) setEditId(id);
     const savedAt = Date.now();
-    const ok = await addGame({ ...buildGame(form), savedAt, dateSavedLabel: shortDate(savedAt) });
+    const ok = await addGame({ ...buildGame(form), id, savedAt, dateSavedLabel: shortDate(savedAt) });
     toast(ok ? t('save.saved') : t('save.failed'));
   }
   async function exportPgn() {
-    const ok = await sharePGN(buildGame(meta), isSheet ? 'chesscopilot-game.pgn' : 'chesscopilot-position.pgn');
+    const ok = await sharePGN(buildGame(meta ?? saveDefaults), isSheet ? 'chesscopilot-game.pgn' : 'chesscopilot-position.pgn');
     toast(ok ? t('gameReview.exported') : t('gameReview.exportFailed'));
   }
   async function openLichess() {
     setShowShare(false);
     // Sheet → the Import API takes a moment; let the user know the tap registered.
     if (isSheet) toast(t('gameReview.openingLichess'));
-    const how = await openInLichess(isSheet ? { game: buildGame(meta) } : { fen: posFen });
+    const how = await openInLichess(isSheet ? { game: buildGame(meta ?? saveDefaults) } : { fen: posFen });
     if (how === 'pgn') toast(t('gameReview.pgnCopiedLichess'));
   }
   async function openChesscom() {
     setShowShare(false);
-    const how = await openInChessCom(isSheet ? { game: buildGame(meta) } : { fen: posFen });
+    const how = await openInChessCom(isSheet ? { game: buildGame(meta ?? saveDefaults) } : { fen: posFen });
     if (how === 'pgn') toast(t('gameReview.pgnCopiedChesscom'));
   }
   function newScan(scanMode: 'sheet' | 'board') {
@@ -770,7 +795,7 @@ export default function Review() {
         ) : (
           <>
             <ActionBtn icon="scan" label={t('gameReview.newScan')} onPress={() => newScan('board')} />
-            <ActionBtn icon="pencil" label={t('gameReview.edit')} onPress={() => router.push('/confirm-position')} />
+            <ActionBtn icon="pencil" label={t('gameReview.edit')} onPress={() => { if (router.canDismiss()) router.dismissAll(); router.push('/confirm-position'); }} />
             <ActionBtn icon="bookmark" label={t('gameReview.save')} onPress={() => setShowSave(true)} />
             <ActionBtn icon="share" label={t('gameReview.share')} onPress={() => setShowShare(true)} />
           </>

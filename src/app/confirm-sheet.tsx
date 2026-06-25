@@ -218,6 +218,10 @@ export default function ConfirmSheet() {
   // chained on — for games that run across two sheets / front+back.
   function addPage() {
     patchScan({ sheetMoves: moves, uncertainMoves: uncertain });
+    // Collapse the current capture funnel (camera → crop → confirm) before launching the next page's
+    // scan — the merge reads the in-memory scan store, not the nav stack, so stacking another whole
+    // pipeline per page would just pin images/engine state and creep toward an OOM.
+    if (router.canDismiss()) router.dismissAll();
     router.push({ pathname: '/camera', params: { mode: 'sheet', append: '1' } });
   }
 

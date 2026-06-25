@@ -14,12 +14,18 @@ export { loadGames };
 // a bare scan opens as a position. A corrupt FEN falls back to the standard start so open never crashes.
 export function openGame(g: SavedGame): void {
   const start = isValidFen(g.startFen) ? (g.startFen as string) : STARTING_FEN;
+  // Carry the game's id + stored metadata so the review screen can UPDATE it on re-save (not duplicate)
+  // and pre-fill the Save dialog (an edit preserves event/site/round/players/result).
+  const saved = {
+    title: g.title, event: g.event, site: g.site, date: g.date,
+    round: g.round, white: g.white, black: g.black, result: g.result,
+  };
   if (g.plies?.length) {
-    setScan({ mode: 'sheet', plies: g.plies, result: g.result, fen: start });
+    setScan({ mode: 'sheet', plies: g.plies, result: g.result, fen: start, editId: g.id, saved });
     router.push({ pathname: '/review', params: { mode: 'sheet', title: g.title, fen: start } });
     return;
   }
-  setScan({ mode: 'position', fen: start });
+  setScan({ mode: 'position', fen: start, editId: g.id, saved });
   router.push({ pathname: '/review', params: { mode: 'position', title: g.title, fen: start } });
 }
 
@@ -40,10 +46,13 @@ export function newGameId(): string {
 // 500 is far above any realistic club user's library.
 const MAX_SAVED_GAMES = 500;
 
-// Returns true if the game was persisted; false if the write failed (so the UI can warn).
+// Upsert by id: persists the game, REPLACING an existing one with the same id (an edit) instead of
+// adding a duplicate, or prepending a brand-new game (newest first). Returns false if the write failed.
 export async function addGame(g: SavedGame): Promise<boolean> {
   const games = await loadGames();
-  games.unshift(g);
+  const i = games.findIndex((x) => x.id === g.id);
+  if (i >= 0) games[i] = g;        // editing an existing game → update in place (keep its list position)
+  else games.unshift(g);           // new game → newest first
   return saveGames(games.slice(0, MAX_SAVED_GAMES));
 }
 

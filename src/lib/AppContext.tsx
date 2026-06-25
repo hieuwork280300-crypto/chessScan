@@ -79,8 +79,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       } catch { /* diagnostics only — never block startup on this */ }
     })();
-    return () => { if (toastTimer.current) clearTimeout(toastTimer.current); };
   }, [setColorScheme]);
+
+  // Clear the toast auto-dismiss timer only on UNMOUNT. It must NOT live in the storage-load effect
+  // above: if that effect re-runs (e.g. setColorScheme's identity changes on a re-render), its cleanup
+  // would cancel an in-flight dismiss timer and leave the toast stuck on screen until the next
+  // navigation — the "Saved to your games" toast that won't go away.
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   async function refreshEntitlement() {
     setEntitled(await isSubscribed());

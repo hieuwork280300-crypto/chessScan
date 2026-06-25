@@ -72,16 +72,24 @@ export default function Paywall() {
   const [remoteDecided, setRemoteDecided] = useState(!REMOTE_PAYWALL_ENABLED);
   const selected = PLANS.find((p) => p.id === planId) ?? PLANS[0];
 
+  // Onboarding finished: clear the onboarding screens still sitting at the bottom of the stack so HOME
+  // becomes the stack root. Otherwise a later router.dismissAll() (e.g. the review screen's Home button)
+  // pops all the way back to onboarding instead of landing on home.
+  function exitToHome() {
+    if (router.canDismiss()) router.dismissAll();
+    router.replace('/home');
+  }
+
   async function finishEntitled() {
     await refreshEntitlement();
     if (isGate) { router.back(); return; }
     await setOnboardingDone();
-    router.replace('/home');
+    exitToHome();
   }
   async function dismiss() {
     if (isGate) { router.back(); return; }
     await setOnboardingDone();
-    router.replace('/home');
+    exitToHome();
   }
   async function purchase() {
     if (busy) return;
