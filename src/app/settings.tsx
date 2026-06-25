@@ -15,6 +15,7 @@ import { Segmented } from '@/components/ui/Segmented';
 import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { scanUsageSummary } from '@/lib/scanLimit';
+import { subscriptionDaysLeft } from '@/lib/purchases';
 import { C, sub } from '@/constants/colors';
 import { upperCls } from '@/lib/i18n';
 import { SUPPORT_EMAIL } from '@/constants/links';
@@ -62,10 +63,12 @@ function Row({ label, value, control, onPress, last }: {
 function ScanUsageMeter() {
   const { t } = useApp();
   const [u, setU] = useState<{ used: number; limit: number; left: number; resetsInMs: number } | null>(null);
+  const [subDays, setSubDays] = useState<number | null>(null);
   useFocusEffect(
     useCallback(() => {
       let active = true;
       scanUsageSummary().then((s) => { if (active) setU(s); }).catch(() => {});
+      subscriptionDaysLeft().then((d) => { if (active) setSubDays(d); }).catch(() => {});
       return () => { active = false; };
     }, []),
   );
@@ -86,6 +89,9 @@ function ScanUsageMeter() {
         <View style={{ flex: 1 - pct }} />
       </View>
       <Text className="mt-2 text-[12px] text-sub dark:text-sub-d">{t('settings.scansResetIn', { h, m })}</Text>
+      {subDays != null && (
+        <Text className="mt-1 text-[12px] text-sub dark:text-sub-d">{t('settings.subDaysLeft', { n: subDays })}</Text>
+      )}
     </View>
   );
 }

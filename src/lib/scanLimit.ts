@@ -9,6 +9,13 @@ import { TIER_SCANS } from '@/lib/purchases';
 // tier's allowance. Generous and safe; billing/entitlement is decided elsewhere, this only caps cost.
 const DEFAULT_LIMIT = 50;
 
+// DEV ONLY: force a tiny daily allowance to test the limit / out-of-scans UI without burning real
+// scans (set EXPO_PUBLIC_SCAN_LIMIT=1 in .env, then restart Metro with `-c`). `__DEV__` is false in
+// release builds, so this can NEVER ship a reduced limit.
+const DEV_LIMIT = __DEV__ && process.env.EXPO_PUBLIC_SCAN_LIMIT
+  ? Math.max(1, parseInt(process.env.EXPO_PUBLIC_SCAN_LIMIT, 10) || 1)
+  : null;
+
 function todayKey(): string {
   const d = new Date();
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -24,6 +31,7 @@ export class ScanLimitError extends Error {
 }
 
 async function limitForTier(): Promise<{ limit: number; canUpgrade: boolean }> {
+  if (DEV_LIMIT != null) return { limit: DEV_LIMIT, canUpgrade: true }; // dev override → also test the upgrade branch
   const tier = await loadTier();
   const limit = (tier && TIER_SCANS[tier]) || DEFAULT_LIMIT;
   return { limit, canUpgrade: tier === 'casual' }; // only the lower tier has a higher one to move to

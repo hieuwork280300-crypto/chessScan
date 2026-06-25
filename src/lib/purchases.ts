@@ -219,6 +219,28 @@ export async function isSubscribed(): Promise<boolean> {
   }
 }
 
+// Days until the active subscription's current period ends (renews/expires), from RevenueCat's
+// expirationDate. Returns null when there's no dated entitlement: lifetime, not configured, or — in
+// dev-unlock / free-access — no real purchase. DEV: set EXPO_PUBLIC_FAKE_SUB_DAYS=N in .env to preview
+// the countdown on the simulator without a real subscription (no effect in release — __DEV__ is false).
+export async function subscriptionDaysLeft(): Promise<number | null> {
+  const fake = __DEV__ && process.env.EXPO_PUBLIC_FAKE_SUB_DAYS
+    ? Math.max(0, parseInt(process.env.EXPO_PUBLIC_FAKE_SUB_DAYS, 10) || 0)
+    : null;
+  if (fake != null) return fake;
+  if (GRANT_ACCESS) return null; // dev-unlock / free-access tester → no real subscription period
+  if (!(await ensureConfigured())) return null;
+  try {
+    const ci = await Purchases.getCustomerInfo();
+    const iso = ci?.entitlements?.active?.[ENTITLEMENT_ID]?.expirationDate as string | null | undefined;
+    if (!iso) return null; // lifetime / unknown → no countdown
+    const ms = new Date(iso).getTime() - Date.now();
+    return ms > 0 ? Math.ceil(ms / 86_400_000) : 0;
+  } catch {
+    return null;
+  }
+}
+
 // Whether to attempt the REMOTE RevenueCat paywall instead of the bundled custom one. We DISABLE it:
 // the custom paywall (app/onboarding/paywall.tsx) is the intended, designed UI and still does real
 // purchases via startTrial(). The remote paywall would otherwise show RevenueCat's bare default
