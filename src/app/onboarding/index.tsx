@@ -110,7 +110,7 @@ function ScanDemo({ dark }: { dark: boolean }) {
 
 const PILLS: { icon: IconName; key: string }[] = [
   { icon: 'camera', key: 'onb.pillBoard' },
-  { icon: 'sheet', key: 'onb.pillSheet' },
+  { icon: 'scan', key: 'onb.pillSheet' },
   { icon: 'sparkles', key: 'onb.pillEngine' },
 ];
 
