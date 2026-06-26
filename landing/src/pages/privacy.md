@@ -52,9 +52,14 @@ games locally, and managing your subscription.
 ## Children
 The app is not directed to children under 13. We do not knowingly collect data from children.
 
-## Your choices
+## Your choices & rights
 Because data lives on your device, you can remove it by deleting saved games or uninstalling the app.
-Manage or cancel your subscription in your App Store account settings.
+Manage or cancel your subscription in your App Store account settings. **We do not sell or share your
+personal information**, and we do not use it for cross-context behavioral advertising or to track you
+across other apps. If you are in California, the EU/EEA, or the UK, you have rights to access, correct,
+or delete your personal data; since we keep no server-side profile of you, you control most of it
+directly, and we'll help with anything held by our processors (e.g. your subscription record at
+RevenueCat) — email **support@chesscopilot.org**.
 
 ## Changes
 We may update this policy; the "Last updated" date will change. Material changes will be noted in the
