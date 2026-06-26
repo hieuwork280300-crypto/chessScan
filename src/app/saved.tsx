@@ -215,7 +215,7 @@ export default function Saved() {
       {visible.length === 0 ? (
         <View className="flex-1 items-center justify-center px-10 -mt-8">
           <View className="w-20 h-20 rounded-3xl items-center justify-center bg-sage/10">
-            <Icon name="bookmark" size={32} color={C.sage} />
+            <Icon name="scan" size={32} color={C.sage} />
           </View>
           <Text className="mt-4 text-[17px] font-semibold text-ink dark:text-ink-d">{t('saved.emptyTitle')}</Text>
           <Text className="mt-1.5 text-[14px] text-sub dark:text-sub-d text-center leading-snug">{t('saved.empty')}</Text>

@@ -795,9 +795,9 @@ export default function Review() {
         ) : (
           <>
             <ActionBtn icon="scan" label={t('gameReview.newScan')} onPress={() => newScan('board')} />
-            <ActionBtn icon="pencil" label={t('gameReview.edit')} onPress={() => { if (router.canDismiss()) router.dismissAll(); router.push('/confirm-position'); }} />
             <ActionBtn icon="bookmark" label={t('gameReview.save')} onPress={() => setShowSave(true)} />
             <ActionBtn icon="share" label={t('gameReview.share')} onPress={() => setShowShare(true)} />
+            <ActionBtn icon="pencil" label={t('gameReview.edit')} onPress={() => { if (router.canDismiss()) router.dismissAll(); router.push('/confirm-position'); }} />
           </>
         )}
       </View>
