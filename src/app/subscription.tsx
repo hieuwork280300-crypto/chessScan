@@ -4,7 +4,7 @@
 // RevenueCat directly. Matches the saved-game flow: it sits one push above Settings, so Back returns
 // there.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -15,20 +15,23 @@ import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { C } from '@/constants/colors';
 import { upperCls } from '@/lib/i18n';
-import { restorePurchases } from '@/lib/purchases';
+import { restorePurchases, currentPlanTitleKey } from '@/lib/purchases';
 import { MANAGE_SUBS_IOS, MANAGE_SUBS_ANDROID } from '@/constants/links';
 
-// Same benefit set as the paywall — one chess glyph per perk, kept in sync with pw.benefit* keys.
-const BENEFITS: { key: string; glyph: string }[] = [
-  { key: 'pw.benefit1', glyph: '♛' },
-  { key: 'pw.benefit2', glyph: '♞' },
-  { key: 'pw.benefit3', glyph: '♜' },
-  { key: 'pw.benefit4', glyph: '♝' },
-];
+// Same benefit set as the paywall, kept in sync with pw.benefit* keys.
+const BENEFITS = ['pw.benefit1', 'pw.benefit2', 'pw.benefit3', 'pw.benefit4'];
 
 export default function Subscription() {
   const { t, entitled, refreshEntitlement, toast, lang } = useApp();
   const [restoring, setRestoring] = useState(false);
+  // The user's ACTUAL plan name (Casual / Pro / Yearly) so the status shows the plan they bought.
+  const [planKey, setPlanKey] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    currentPlanTitleKey().then((k) => { if (active) setPlanKey(k); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  const planName = t(planKey ?? 'settings.pro');
 
   async function onRestore() {
     if (restoring) return;
@@ -62,7 +65,7 @@ export default function Subscription() {
           <Text className="mt-3 text-[18px] font-bold text-ink dark:text-ink-d">{t('sub.proName')}</Text>
           <View className={'mt-2 px-3 py-1 rounded-full ' + (entitled ? 'bg-sage/15' : 'bg-black/5 dark:bg-white/10')}>
             <Text className={'text-[12.5px] font-bold ' + (entitled ? 'text-sage' : 'text-sub dark:text-sub-d')}>
-              {entitled ? t('sub.statusPro') : t('sub.statusFree')}
+              {entitled ? t('sub.statusPro', { plan: planName }) : t('sub.statusFree')}
             </Text>
           </View>
           <Text className="mt-2 text-[13px] text-sub dark:text-sub-d text-center">
@@ -77,10 +80,9 @@ export default function Subscription() {
         <View className="rounded-2xl bg-card dark:bg-card-d border border-line dark:border-line-d px-4">
           {BENEFITS.map((b, i) => (
             <View
-              key={b.key}
+              key={b}
               className={'flex-row items-center gap-3 py-3.5 ' + (i ? 'border-t border-line dark:border-line-d' : '')}>
-              <Text style={{ fontSize: 20, color: C.sage, width: 26, textAlign: 'center', lineHeight: 24 }}>{b.glyph}</Text>
-              <Text className="flex-1 text-[14.5px] text-ink dark:text-ink-d">{t(b.key)}</Text>
+              <Text className="flex-1 text-[14.5px] text-ink dark:text-ink-d">{t(b)}</Text>
               {entitled && <Icon name="check" size={16} color={C.sage} />}
             </View>
           ))}

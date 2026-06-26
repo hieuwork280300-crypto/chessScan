@@ -130,6 +130,13 @@ export const DEFAULT_PLAN_ID = 'yearly';
 // Tier id → daily scan allowance. Single source of truth shared with lib/scanLimit. yearly == pro.
 export const TIER_SCANS: Record<string, number> = { casual: 20, pro: 50, yearly: 50 };
 
+// The i18n title-key of the user's CURRENT plan (Casual / Pro / Yearly), derived from the stored tier —
+// so "My Plan" shows the plan they actually bought, not a generic "Pro". null when no tier is recorded.
+export async function currentPlanTitleKey(): Promise<string | null> {
+  const tier = await loadTier();
+  return PLANS.find((p) => p.id === tier)?.titleKey ?? null;
+}
+
 const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

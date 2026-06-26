@@ -15,7 +15,7 @@ import { Segmented } from '@/components/ui/Segmented';
 import { Icon } from '@/components/Icon';
 import { useApp } from '@/lib/AppContext';
 import { scanUsageSummary } from '@/lib/scanLimit';
-import { subscriptionDaysLeft } from '@/lib/purchases';
+import { subscriptionDaysLeft, currentPlanTitleKey } from '@/lib/purchases';
 import { C, sub } from '@/constants/colors';
 import { upperCls } from '@/lib/i18n';
 import { SUPPORT_EMAIL } from '@/constants/links';
@@ -101,6 +101,15 @@ export default function Settings() {
   const insets = useSafeAreaInsets();
   const [editName, setEditName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
+  // The user's ACTUAL plan name (Casual / Pro / Yearly) for the "My Plan" row — not a generic "Pro".
+  const [planKey, setPlanKey] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      currentPlanTitleKey().then((k) => { if (active) setPlanKey(k); }).catch(() => {});
+      return () => { active = false; };
+    }, []),
+  );
 
   function openNameEditor() { setNameDraft(profile.displayName); setEditName(true); }
   function commitName() { setProfile({ displayName: nameDraft.trim() }); setEditName(false); }
@@ -149,7 +158,7 @@ export default function Settings() {
         </Section>
 
         <Section title={t('settings.subscription')}>
-          <Row label={t('sub.title')} value={entitled ? t('settings.pro') : t('settings.free')}
+          <Row label={t('sub.title')} value={entitled ? t(planKey ?? 'settings.pro') : t('settings.free')}
             onPress={() => router.push('/subscription')} last={!entitled} />
           {entitled && <ScanUsageMeter />}
         </Section>
