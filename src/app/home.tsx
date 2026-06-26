@@ -14,7 +14,7 @@ import { upperCls } from '@/lib/i18n';
 import { SCAN_FEN, STD_FEN } from '@/constants/chess';
 import { C } from '@/constants/colors';
 import { boardForGame, loadGames, openGame } from '@/lib/games';
-import { checkScan, scansLeftToday } from '@/lib/scanLimit';
+import { checkScan } from '@/lib/scanLimit';
 import { startLive } from '@/lib/liveStore';
 import type { SavedGame } from '@/types/chess';
 
@@ -139,9 +139,6 @@ function SavedThumb({ game }: { game: SavedGame }) {
 export default function Home() {
   const { t, lang, entitled } = useApp();
   const [games, setGames] = useState<SavedGame[]>([]);
-  // Today's remaining allowance, shown up front so the tier's daily cap is transparent (not a surprise
-  // only when it runs out). null = not loaded / not entitled → the line is hidden.
-  const [scansLeft, setScansLeft] = useState<number | null>(null);
   // Live date instead of a hard-coded label (which would read the same wrong day forever).
   const greeting = (() => {
     try {
@@ -155,10 +152,8 @@ export default function Home() {
     useCallback(() => {
       let active = true;
       loadGames().then((g) => { if (active) setGames(g); });
-      if (entitled) scansLeftToday().then((n) => { if (active) setScansLeft(n); }).catch(() => {});
-      else setScansLeft(null);
       return () => { active = false; };
-    }, [entitled]),
+    }, []),
   );
 
   // Charge-first gate: a scan is a Pro feature. Unentitled users hit the paywall instead.
@@ -199,9 +194,6 @@ export default function Home() {
         <View>
           <Text className="text-[13px] font-medium text-sage">{greeting}</Text>
           <Text className="text-[26px] font-bold text-ink dark:text-ink-d">ChessCopilot</Text>
-          {entitled && scansLeft != null && (
-            <Text className="text-[12px] font-medium text-sub dark:text-sub-d mt-0.5">{t('home.scansLeft', { n: scansLeft })}</Text>
-          )}
         </View>
         <SettingsButton />
       </View>
@@ -214,7 +206,7 @@ export default function Home() {
             onPress={() => startScan('board')}
           />
           <HomeTile
-            icon="sheet" title={t('home.scanSheet')} sub={t('home.scanSheetSub')}
+            icon="scan" title={t('home.scanSheet')} sub={t('home.scanSheetSub')}
             art={<MiniSheetArt />}
             onPress={() => startScan('sheet')}
           />

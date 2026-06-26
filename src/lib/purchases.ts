@@ -9,7 +9,7 @@
 
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
-import { loadSubscribed, setSubscribed, saveTier } from '@/lib/storage';
+import { loadSubscribed, setSubscribed, saveTier, saveSubStartedAt, loadSubStartedAt, loadTier } from '@/lib/storage';
 
 // RevenueCat entitlement id (configure this in the RevenueCat dashboard).
 const ENTITLEMENT_ID = 'pro';
@@ -169,12 +169,13 @@ async function packageForPlan(planId: string): Promise<any | null> {
 
 // Returns true if the user ends up entitled (purchased / already had it).
 export async function startTrial(planId: string): Promise<boolean> {
-  if (GRANT_ACCESS) { await setSubscribed(true); saveTier(planId); return true; }
+  if (GRANT_ACCESS) { await setSubscribed(true); saveTier(planId); saveSubStartedAt(Date.now()); return true; }
   if (!(await ensureConfigured())) {
     if (!STUB_ALLOWED) throw new StoreNotConfiguredError(); // real build w/o keys → fail loudly
     await delay(900); // Expo Go stub: simulate the StoreKit sheet
     await setSubscribed(true);
     saveTier(planId);
+    saveSubStartedAt(Date.now());
     return true;
   }
   try {
@@ -182,7 +183,7 @@ export async function startTrial(planId: string): Promise<boolean> {
     if (!pkg) return false;
     const { customerInfo } = await Purchases.purchasePackage(pkg);
     const ok = hasPro(customerInfo);
-    if (ok) saveTier(planId);
+    if (ok) { saveTier(planId); saveSubStartedAt(Date.now()); }
     return ok;
   } catch (e) {
     // user cancelled the StoreKit sheet → not an error to surface
@@ -224,21 +225,26 @@ export async function isSubscribed(): Promise<boolean> {
 // dev-unlock / free-access — no real purchase. DEV: set EXPO_PUBLIC_FAKE_SUB_DAYS=N in .env to preview
 // the countdown on the simulator without a real subscription (no effect in release — __DEV__ is false).
 export async function subscriptionDaysLeft(): Promise<number | null> {
-  const fake = __DEV__ && process.env.EXPO_PUBLIC_FAKE_SUB_DAYS
-    ? Math.max(0, parseInt(process.env.EXPO_PUBLIC_FAKE_SUB_DAYS, 10) || 0)
-    : null;
-  if (fake != null) return fake;
-  if (GRANT_ACCESS) return null; // dev-unlock / free-access tester → no real subscription period
-  if (!(await ensureConfigured())) return null;
-  try {
-    const ci = await Purchases.getCustomerInfo();
-    const iso = ci?.entitlements?.active?.[ENTITLEMENT_ID]?.expirationDate as string | null | undefined;
-    if (!iso) return null; // lifetime / unknown → no countdown
-    const ms = new Date(iso).getTime() - Date.now();
-    return ms > 0 ? Math.ceil(ms / 86_400_000) : 0;
-  } catch {
-    return null;
+  // Real, configured build (not a dev/free-access grant): trust RevenueCat's expiration date.
+  if (!GRANT_ACCESS && (await ensureConfigured())) {
+    try {
+      const ci = await Purchases.getCustomerInfo();
+      const iso = ci?.entitlements?.active?.[ENTITLEMENT_ID]?.expirationDate as string | null | undefined;
+      if (!iso) return null; // lifetime / unknown → no countdown
+      const ms = new Date(iso).getTime() - Date.now();
+      return ms > 0 ? Math.ceil(ms / 86_400_000) : 0;
+    } catch { return null; }
   }
+  // Stub / dev (Expo Go, FREE_ACCESS, dev-unlock): no RC period, so count down from the locally-recorded
+  // subscription start + the plan's billing period (monthly tiers 30d, yearly 365d) — so "subscribed 1
+  // month" reads ~30 days, not a fixed number. Only when actually subscribed; default the start to now
+  // the first time we look so an already-entitled tester still sees a sensible countdown.
+  if (!(await isSubscribed())) return null;
+  let startedAt = await loadSubStartedAt();
+  if (startedAt == null) { startedAt = Date.now(); saveSubStartedAt(startedAt); }
+  const periodDays = (await loadTier()) === 'yearly' ? 365 : 30;
+  const elapsed = Math.floor((Date.now() - startedAt) / 86_400_000);
+  return Math.max(0, periodDays - elapsed);
 }
 
 // Whether to attempt the REMOTE RevenueCat paywall instead of the bundled custom one. We DISABLE it:

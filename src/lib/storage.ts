@@ -16,6 +16,7 @@ const KEYS = {
   sound: 'cs-sound',
   scanUsage: 'cs-scan-usage',
   tier: 'cs-tier',
+  subStartedAt: 'cs-sub-started',
 } as const;
 
 export const DEFAULT_PROFILE: UserProfile = { displayName: '' };
@@ -125,6 +126,14 @@ export async function loadTier(): Promise<string | null> {
   try { return (await AsyncStorage.getItem(KEYS.tier)) || null; } catch { return null; }
 }
 export const saveTier = (id: string) => AsyncStorage.setItem(KEYS.tier, id).catch(() => {});
+
+// ── Subscription start (epoch ms) — set when the user starts a trial/sub. Used by the stub/dev path of
+// subscriptionDaysLeft to count down from the plan's billing period (real builds use RC's expiry). ──
+export const saveSubStartedAt = (ms: number) => AsyncStorage.setItem(KEYS.subStartedAt, String(ms)).catch(() => {});
+export async function loadSubStartedAt(): Promise<number | null> {
+  try { const v = await AsyncStorage.getItem(KEYS.subStartedAt); const n = v ? parseInt(v, 10) : NaN; return Number.isFinite(n) ? n : null; }
+  catch { return null; }
+}
 
 // ── Last crash (written by the global error handler; surfaced + cleared on next launch) ──
 export const saveLastCrash = (c: CrashRecord) => setJSON(KEYS.crash, c);

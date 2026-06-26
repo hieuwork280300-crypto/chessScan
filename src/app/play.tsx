@@ -90,13 +90,15 @@ export default function Play() {
   // Which suggestion is being PREVIEWED (its move shown as the board arrow). Tapping a row previews;
   // only the row's ▶ icon actually plays it — so you can eyeball all 3 before committing. null = best.
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
+  // Reviewing a PAST position: tap a move chip to jump the board there (read-only), like the analysis
+  // screen. null = live (current end). Any live action (commit/takeback/reset) returns to live.
+  const [reviewIdx, setReviewIdx] = useState<number | null>(null);
 
   const [title, setTitle] = useState(params.title || 'Position scan');
   const [showSave, setShowSave] = useState(false);
 
   const stripRef = useRef<ScrollView>(null);
   const chess = chessRef.current;
-  const pos = useMemo(() => fenToPos(fen), [fen]);
   const turn: Color = useMemo(() => (fen.split(' ')[1] === 'b' ? 'b' : 'w'), [fen]);
   // Your side = whoever was to move in the scanned position (you scan to get YOUR move). On your turn
   // we suggest a move (arrow + list); on the opponent's turn we don't — you just tap in what they
@@ -104,6 +106,24 @@ export default function Play() {
   const userColor: Color = useMemo(() => (initialFen.split(' ')[1] === 'b' ? 'b' : 'w'), [initialFen]);
   const isUserTurn = turn === userColor;
   const gameOver = useMemo(() => chess.isGameOver(), [fen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toUserCp = (cp: number) => (userColor === 'w' ? cp : -cp); // engine cp is White-relative → show YOURS
+
+  // Reviewing a past move: jump the board to that historical position (read-only), like the review
+  // screen. Replayed from the start FEN so it's exact regardless of the live instance. Live actions exit.
+  const reviewFen = useMemo(() => {
+    if (reviewIdx == null) return null;
+    try {
+      const c = new Chess(initialFen);
+      for (let i = 0; i <= reviewIdx && i < plies.length; i++) {
+        const p = plies[i]; c.move({ from: p.from as CjsSquare, to: p.to as CjsSquare, promotion: p.promotion });
+      }
+      return c.fen();
+    } catch { return null; }
+  }, [reviewIdx, plies, initialFen]);
+  const reviewing = reviewFen != null;
+  const reviewMove = reviewing && reviewIdx != null && plies[reviewIdx]
+    ? { from: plies[reviewIdx].from, to: plies[reviewIdx].to } : null;
+  const displayPos = useMemo(() => fenToPos(reviewing ? (reviewFen as string) : fen), [reviewing, reviewFen, fen]);
 
   // Re-analyse on every new position (single search — fast like a position scan). Engine suggests for
   // whoever is to move, so it helps you both pick your move and anticipate the opponent's.
@@ -140,7 +160,7 @@ export default function Play() {
     if (!mv) return;
     setPlies((p) => [...p, moveToPly(mv as CjsMove)]);
     setFen(chess.fen());
-    setSelected(null); setPromo(null);
+    setSelected(null); setPromo(null); setReviewIdx(null);
     playMoveSound(mv.san);
     requestAnimationFrame(() => stripRef.current?.scrollToEnd({ animated: true }));
   }
@@ -174,11 +194,11 @@ export default function Play() {
     if (!undone) return;
     setPlies((p) => p.slice(0, -1));
     setFen(chess.fen());
-    setSelected(null); setPromo(null);
+    setSelected(null); setPromo(null); setReviewIdx(null);
   }
   function reset() {
     chessRef.current = new Chess(initialFen);
-    setFen(initialFen); setPlies([]); setSelected(null); setPromo(null);
+    setFen(initialFen); setPlies([]); setSelected(null); setPromo(null); setReviewIdx(null);
   }
 
   function buildGame(form?: SaveForm | null): SavedGame {
@@ -263,7 +283,15 @@ export default function Play() {
       <View className="flex-row items-center justify-center gap-2.5 px-3 pt-2">
         <EvalBar cp={boardEval} height={BOARD} dark={dark} flip={userColor === 'b'} />
         <View>
-          <Board position={pos} size={BOARD} arrows={(!gameOver && isUserTurn) ? arrows : null} dark={dark} lastMove={lastMove} check={checkSquare} selected={selected} moveDots={dests} flip={userColor === 'b'} onSquarePress={onSquare} />
+          <Board position={displayPos} size={BOARD}
+            arrows={reviewing ? null : ((!gameOver && isUserTurn) ? arrows : null)}
+            dark={dark}
+            lastMove={reviewing ? reviewMove : lastMove}
+            check={reviewing ? null : checkSquare}
+            selected={reviewing ? null : selected}
+            moveDots={reviewing ? [] : dests}
+            flip={userColor === 'b'}
+            onSquarePress={reviewing ? () => setReviewIdx(null) : onSquare} />
           {promo && (
             <View className="absolute inset-0 items-center justify-center" style={{ backgroundColor: 'rgba(8,9,11,0.55)' }}>
               <View className="flex-row gap-2 bg-card dark:bg-card-d rounded-2xl px-3 py-3 border border-line dark:border-line-d">
@@ -278,8 +306,13 @@ export default function Play() {
         </View>
       </View>
 
-      {/* status line: game over · opponent's turn (just input their move) · your turn (suggest a move) */}
-      {gameOver ? (
+      {/* status line: reviewing a past move · game over · opponent's turn · your turn (suggest a move) */}
+      {reviewing ? (
+        <View className="items-center mt-2.5">
+          <Text className="text-[13.5px] font-bold text-ink dark:text-ink-d">{t('play.reviewingMove', { san: plies[reviewIdx ?? 0]?.san ?? '' })}</Text>
+          <Text className="text-[12px] text-sub dark:text-sub-d mt-0.5">{t('play.reviewTapBack')}</Text>
+        </View>
+      ) : gameOver ? (
         <Text className="text-center text-[15px] font-bold text-ink dark:text-ink-d mt-2.5">{overText}</Text>
       ) : !isUserTurn ? (
         <View className="items-center mt-2.5">
@@ -293,7 +326,7 @@ export default function Play() {
           <View className="flex-row items-center justify-center gap-2">
             <Text className={'text-[12px] font-semibold text-sub dark:text-sub-d ' + upperCls(lang)} style={{ letterSpacing: 0.6 }}>{t('gameReview.bestMove')}</Text>
             <View className="rounded-lg bg-sage px-2.5 py-1"><Text className="text-white text-[15px] font-bold" style={{ fontVariant: ['tabular-nums'] }}>{bestSan}</Text></View>
-            <Text className="text-[14px] font-bold" style={{ color: bestCp >= 0 ? C.sage : C.neg, fontVariant: ['tabular-nums'] }}>{analyzing ? '…' : fmtCp(bestCp)}</Text>
+            <Text className="text-[14px] font-bold" style={{ color: toUserCp(bestCp) >= 0 ? C.sage : C.neg, fontVariant: ['tabular-nums'] }}>{analyzing ? '…' : fmtCp(toUserCp(bestCp))}</Text>
           </View>
           {verdict && !analyzing && (
             <View className="flex-row items-center gap-1.5 mt-1">
@@ -313,17 +346,22 @@ export default function Play() {
       <View className="px-4 pt-2.5">
         {plies.length > 0 && (
           <ScrollView ref={stripRef} horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-1.5 py-0.5 px-1">
-            {plies.map((p, i) => (
-              <View key={i} className="min-h-[32px] px-2.5 rounded-lg flex-row items-center gap-1 border bg-card dark:bg-card-d border-line dark:border-line-d">
-                {moveLabels[i] ? <Text className="text-[13px] text-ink/50 dark:text-ink-d/50" style={{ fontVariant: ['tabular-nums'] }}>{moveLabels[i]}</Text> : null}
-                <Text className="text-[13px] font-medium text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{p.san}</Text>
-              </View>
-            ))}
+            {plies.map((p, i) => {
+              const active = reviewIdx === i;
+              return (
+                <Pressable key={i} onPress={() => setReviewIdx(active ? null : i)}
+                  className={'min-h-[32px] px-2.5 rounded-lg flex-row items-center gap-1 border active:opacity-80 ' +
+                    (active ? 'bg-sage/15 border-sage' : 'bg-card dark:bg-card-d border-line dark:border-line-d')}>
+                  {moveLabels[i] ? <Text className="text-[13px] text-ink/50 dark:text-ink-d/50" style={{ fontVariant: ['tabular-nums'] }}>{moveLabels[i]}</Text> : null}
+                  <Text className="text-[13px] font-medium text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{p.san}</Text>
+                </Pressable>
+              );
+            })}
           </ScrollView>
         )}
         {/* Persistent reminder that YOU drive the board by tapping — for both your move and the
             opponent's actual move (they won't follow the engine). Shown until the game ends. */}
-        {!gameOver && (
+        {!gameOver && !reviewing && (
           <Text className="text-center text-[12px] text-sub dark:text-sub-d py-1.5">{t('play.tapHint')}</Text>
         )}
         <View className="flex-row items-center gap-2 mt-2">
@@ -335,7 +373,7 @@ export default function Play() {
 
       {/* engine suggestions — TAP any row to play that move (not just the top one) */}
       <View className="flex-1 px-4 pt-3">
-        {lines.length > 0 && !gameOver && isUserTurn && (
+        {lines.length > 0 && !gameOver && isUserTurn && !reviewing && (
           <View className="flex-1 rounded-[12px] overflow-hidden border border-line dark:border-line-d">
             {lines.map((l, i) => (
               // Tap the ROW to preview this move (arrow on the board) without playing; tap the ▶ button
@@ -345,7 +383,7 @@ export default function Play() {
                 onPress={() => setPreviewIdx(i)}
                 className={'flex-1 flex-row items-center gap-2.5 px-3 py-2.5 active:opacity-80 ' +
                   (i === arrowIdx ? 'bg-sage/15 ' : 'bg-card dark:bg-card-d ') + (i ? 'border-t border-[#F0EBE0] dark:border-[#23262b]' : '')}>
-                <Text className="w-[44px] text-[14px] font-bold" style={{ color: l.evalCp >= 0 ? C.sage : C.neg, fontVariant: ['tabular-nums'] }}>{fmtCp(l.evalCp)}</Text>
+                <Text className="w-[44px] text-[14px] font-bold" style={{ color: toUserCp(l.evalCp) >= 0 ? C.sage : C.neg, fontVariant: ['tabular-nums'] }}>{fmtCp(toUserCp(l.evalCp))}</Text>
                 <Text className="text-[14px] font-bold text-ink dark:text-ink-d" style={{ fontVariant: ['tabular-nums'] }}>{l.plies[0]?.san}</Text>
                 {i === 0 && <View className="bg-sage/15 px-1.5 py-0.5 rounded"><Text className="text-[10px] font-bold uppercase text-sage">BEST</Text></View>}
                 <Text numberOfLines={1} className="flex-1 text-[12px] text-sub dark:text-sub-d" style={{ fontVariant: ['tabular-nums'] }}>{l.plies.slice(1, 7).map((p) => p.san).join(' ')}</Text>
