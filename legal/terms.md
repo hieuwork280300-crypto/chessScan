@@ -37,4 +37,4 @@ We may update the app and these terms. Continued use after changes means you acc
 These terms are governed by the laws of **Vietnam**.
 
 ## Contact
-**support@chesscopilot.app**.
+**support@chesscopilot.org**.

@@ -6,7 +6,7 @@ ChessCopilot ("the app", "we", "us") respects your privacy. This policy explains
 handles and how.
 
 ## Who we are
-ChessCopilot is published by **Trần Tấn Hiếu** (an independent developer). Contact: **support@chesscopilot.app**.
+ChessCopilot is published by **Trần Tấn Hiếu** (an independent developer). Contact: **support@chesscopilot.org**.
 
 ## What the app collects
 ChessCopilot has **no user accounts and no sign-in**, and **we do not run our own servers that store
@@ -14,8 +14,8 @@ your data**. Specifically:
 
 - **Photos / images you scan.** When you scan a chess position or a score sheet, the image is sent to
   **Google's Gemini API** to recognise the board or the moves. The request is routed through our
-  serverless proxy (a Cloudflare Worker), which holds the API credential and **forwards the image to
-  Google without storing it**. The image is processed only to return the result and is **not stored by
+  serverless proxy (a function hosted on **Vercel**), which holds the API credential and **forwards the
+  image to Google without storing it**. The image is processed only to return the result and is **not stored by
   us**. Google processes it under the [Google APIs Terms of Service](https://developers.google.com/terms)
   and (for paid use) does not use it to train its models.
 - **Your games and settings.** Saved games, preferences and your display name are stored **only on
@@ -38,7 +38,7 @@ games locally, and managing your subscription.
 
 ## Third-party services
 - **Google Gemini API** — image recognition ([privacy](https://policies.google.com/privacy)).
-- **Cloudflare** — the serverless proxy that forwards scan requests ([privacy](https://www.cloudflare.com/privacypolicy/)).
+- **Vercel** — hosts the serverless proxy that forwards scan requests ([privacy](https://vercel.com/legal/privacy-policy)).
 - **RevenueCat** — subscription management ([privacy](https://www.revenuecat.com/privacy)).
 - **Apple** — payment processing and (optionally) push notifications.
 - **Lichess / Chess.com** — only when you choose to share a position there.
@@ -55,4 +55,4 @@ We may update this policy; the "Last updated" date will change. Material changes
 app or here.
 
 ## Contact
-Questions: **support@chesscopilot.app**.
+Questions: **support@chesscopilot.org**.

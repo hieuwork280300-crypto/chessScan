@@ -1,0 +1,30 @@
+---
+// Renders a looping muted demo video INSIDE a phone screen if the video file
+// exists at build time; otherwise falls back to the static result screenshot.
+// Drop `public/videos/<name>.mp4` (+ optional `.webm`) and rebuild to switch on.
+// The screenshot doubles as the <video> poster, so no separate poster file is needed.
+import { Image, getImage } from 'astro:assets';
+import fs from 'node:fs';
+import path from 'node:path';
+
+interface Props {
+  name: string; // video base name, e.g. 'scan-position'
+  poster: ImageMetadata; // result screenshot — used as poster + no-video fallback
+  alt: string;
+  width: number;
+}
+const { name, poster, alt, width } = Astro.props;
+
+const hasVideo = fs.existsSync(path.join(process.cwd(), 'public', 'videos', `${name}.mp4`));
+const posterImg = hasVideo
+  ? await getImage({ src: poster, width: Math.round(width * 2.5), format: 'webp', quality: 78 })
+  : null;
+---
+{hasVideo ? (
+  <video class="phone-vid" muted loop playsinline preload="none" poster={posterImg!.src} width={width} aria-label={alt}>
+    <source src={`/videos/${name}.webm`} type="video/webm" />
+    <source src={`/videos/${name}.mp4`} type="video/mp4" />
+  </video>
+) : (
+  <Image src={poster} alt={alt} width={width} densities={[2, 3]} quality={88} format="webp" loading="lazy" />
+)}
