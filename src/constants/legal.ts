@@ -39,7 +39,7 @@ export const TERMS_DOC: LegalBlock[] = [
   { p: 'We may update these Terms. Continued use after changes take effect constitutes acceptance.' },
 
   { h: '8. Contact' },
-  { p: 'Questions: support@chesscopilot.app. Governing law: [your jurisdiction].' },
+  { p: 'Questions: support@chesscopilot.org. Governing law: [your jurisdiction].' },
 ];
 
 export const PRIVACY_DOC: LegalBlock[] = [
@@ -75,5 +75,5 @@ export const PRIVACY_DOC: LegalBlock[] = [
   ] },
 
   { h: '9. Changes & contact' },
-  { p: 'We may update this policy. Questions: support@chesscopilot.app' },
+  { p: 'We may update this policy. Questions: support@chesscopilot.org' },
 ];

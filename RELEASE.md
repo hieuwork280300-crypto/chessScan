@@ -23,8 +23,8 @@ config). Code-side cleanup already applied is listed at the bottom.
 
 ### 2. Live, finalized Terms of Service + Privacy Policy
 - [x] Legal docs finalized — published by **Trần Tấn Hiếu** (solo dev), governing law **Vietnam**,
-      contact `support@chesscopilot.app`. No placeholders left.
-- [ ] **Host both** at public URLs that resolve. `chesscopilot.app/terms` and `/privacy` currently do
+      contact `support@chesscopilot.org`. No placeholders left.
+- [ ] **Host both** at public URLs that resolve. `chesscopilot.org/terms` and `/privacy` currently do
       **not** resolve (DNS). Options: point the domain at GitHub Pages, host on your own server, or use a
       generator like Termly. They must match `src/constants/links.ts` (`TERMS_URL`, `PRIVACY_URL`).
 - [ ] Paste the **Privacy Policy URL** into App Store Connect (required field).
