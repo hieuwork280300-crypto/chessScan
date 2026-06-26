@@ -17,7 +17,7 @@ import sheet from '../assets/sheet.png';
 <Base>
   <header class="nav" id="nav">
     <div class="wrap nav-in">
-      <a class="logo" href="#top"><Image src={logo} alt="ChessCopilot logo" width={36} height={36} class="mark" /><span class="wordmark">ChessCopilot</span></a>
+      <a class="logo" href="#top"><Image src={logo} alt="ChessCopilot logo" width={36} height={36} densities={[2, 3]} format="webp" quality={90} class="mark" /><span class="wordmark">ChessCopilot</span></a>
       <nav class="nav-links">
         <a href="#how">How It Works</a>
         <a href="#scan">Scan a Board</a>
@@ -204,10 +204,6 @@ import sheet from '../assets/sheet.png';
               <svg width="20" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M4.5 2.5 L4.5 21.5 L19.5 12 Z"/></svg>
               <span><small>Get it on</small><b>Google Play</b></span>
             </a>
-            <form onsubmit="return false" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
-              <input type="email" placeholder="you@email.com" aria-label="Email for beta access" />
-              <button class="btn btn-primary" type="submit">Join the beta</button>
-            </form>
           </div>
           <p style="margin-top:18px;font-size:13px;color:var(--ink-soft)">Free to try · Optional subscription · iOS &amp; Android</p>
         </div>
@@ -218,7 +214,7 @@ import sheet from '../assets/sheet.png';
   <footer>
     <div class="wrap foot-grid">
       <div>
-        <a class="logo" href="#top" style="font-size:18px"><Image src={logo} alt="ChessCopilot logo" width={28} height={28} class="mark" /><span class="wordmark">ChessCopilot</span></a>
+        <a class="logo" href="#top" style="font-size:18px"><Image src={logo} alt="ChessCopilot logo" width={28} height={28} densities={[2, 3]} format="webp" quality={90} class="mark" /><span class="wordmark">ChessCopilot</span></a>
         <p style="margin-top:8px;max-width:34ch">Scan games, analyze moves, improve faster — made for club players.</p>
       </div>
       <nav class="foot-links">
