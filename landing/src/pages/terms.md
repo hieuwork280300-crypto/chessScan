@@ -36,13 +36,13 @@ vary by region). An optional free trial applies where offered.
 Don't misuse the app, attempt to break or overload it, or use it unlawfully.
 
 ## Disclaimer
-The app is provided "as is", without warranties. To the extent permitted by law, **Trần Tấn Hiếu** is
+The app is provided "as is", without warranties. To the extent permitted by law, **ChessCopilot** is
 not liable for any indirect or consequential damages arising from use of the app, including inaccurate
 recognition or analysis.
 
 ## Apple App Store
 Because you obtained ChessCopilot from Apple's App Store, the following also applies:
-- These terms are between you and **Trần Tấn Hiếu** only, not Apple. Apple is not responsible for the app or its content.
+- These terms are between you and **ChessCopilot** only, not Apple. Apple is not responsible for the app or its content.
 - Apple has no obligation to provide maintenance or support for the app.
 - If the app fails to conform to any applicable warranty, you may notify Apple and Apple may refund the purchase price (if any); to the maximum extent permitted by law, Apple has no other warranty obligation, and any other claims attributable to a failed warranty are our responsibility, not Apple's.
 - We (not Apple) are responsible for any claims relating to the app — including product-liability claims, claims that it fails a legal/regulatory requirement, claims under consumer-protection or privacy law, and any third-party claim that the app infringes intellectual-property rights.

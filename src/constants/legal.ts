@@ -4,13 +4,13 @@
 // language for v1, US-first). Mirror of legal/terms.html & legal/privacy.html, which are hosted for
 // the App Store Connect "Privacy Policy URL" field (that URL is mandatory even with in-app screens).
 //
-// NOTE(owner): publisher = Trần Tấn Hiếu, governing law = Vietnam. Have a lawyer review before release.
+// NOTE(owner): publisher = ChessCopilot, governing law = Vietnam. Have a lawyer review before release.
 
 export type LegalBlock = { h: string } | { p: string } | { ul: string[] };
 
 export const TERMS_DOC: LegalBlock[] = [
   { p: 'Last updated: 24 June 2026' },
-  { p: 'These Terms govern your use of the ChessCopilot mobile app ("the App"), provided by Trần Tấn Hiếu ("we", "us"). By downloading or using the App, you agree to these Terms. If you do not agree, do not use the App.' },
+  { p: 'These Terms govern your use of the ChessCopilot mobile app ("the App"), provided by ChessCopilot ("we", "us"). By downloading or using the App, you agree to these Terms. If you do not agree, do not use the App.' },
 
   { h: '1. What the App does' },
   { p: 'ChessCopilot scans a chess position or a paper score sheet from a photo, reads it using artificial intelligence, and returns the engine’s analysis (best move, evaluation, game review). The App is an analysis aid for personal, non-commercial use.' },
@@ -38,7 +38,7 @@ export const TERMS_DOC: LegalBlock[] = [
   { h: '7. Apple App Store' },
   { p: 'Because you obtained the App from Apple’s App Store, the following also applies (and prevails over anything inconsistent in these Terms for that copy of the App):' },
   { ul: [
-    'These Terms are concluded between you and Trần Tấn Hiếu only — not Apple. Apple is not responsible for the App or its content.',
+    'These Terms are concluded between you and ChessCopilot only — not Apple. Apple is not responsible for the App or its content.',
     'Apple has no obligation to furnish any maintenance or support services for the App.',
     'If the App fails to conform to any applicable warranty, you may notify Apple and Apple may refund the purchase price (if any); to the maximum extent permitted by law, Apple has no other warranty obligation, and any other claims, losses, costs or expenses attributable to a failed warranty are our responsibility, not Apple’s.',
     'We (not Apple) are responsible for addressing any claims relating to the App, including product-liability claims, claims that the App fails to meet a legal or regulatory requirement, and claims under consumer-protection or privacy law.',
@@ -56,7 +56,7 @@ export const TERMS_DOC: LegalBlock[] = [
 
 export const PRIVACY_DOC: LegalBlock[] = [
   { p: 'Last updated: 24 June 2026' },
-  { p: 'This policy explains how the ChessCopilot app ("the App"), provided by Trần Tấn Hiếu, handles your information.' },
+  { p: 'This policy explains how the ChessCopilot app ("the App"), provided by ChessCopilot, handles your information.' },
 
   { h: '1. No account' },
   { p: 'The App has no login or user account. We do not ask for your name, email, or identity to use it.' },

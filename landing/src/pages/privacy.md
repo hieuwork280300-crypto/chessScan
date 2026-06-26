@@ -12,7 +12,7 @@ ChessCopilot ("the app", "we", "us") respects your privacy. This policy explains
 handles and how.
 
 ## Who we are
-ChessCopilot is published by **Trần Tấn Hiếu** (an independent developer). Contact: **support@chesscopilot.org**.
+ChessCopilot ("we", "us") is an independently developed app. Contact: **support@chesscopilot.org**.
 
 ## What the app collects
 ChessCopilot has **no user accounts and no sign-in**, and **we do not run our own servers that store
