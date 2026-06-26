@@ -788,16 +788,16 @@ export default function Review() {
         {isSheet ? (
           <>
             <ActionBtn icon="scan" label={t('gameReview.newScan')} onPress={() => newScan('sheet')} />
-            <ActionBtn icon="bookmark" label={t('gameReview.save')} onPress={() => setShowSave(true)} />
-            <ActionBtn icon="share" label={t('gameReview.share')} onPress={() => setShowShare(true)} />
             <ActionBtn icon="fileDown" label={t('gameReview.exportPgn')} onPress={exportPgn} />
+            <ActionBtn icon="share" label={t('gameReview.share')} onPress={() => setShowShare(true)} />
+            <ActionBtn icon="bookmark" label={t('gameReview.save')} onPress={() => setShowSave(true)} />
           </>
         ) : (
           <>
             <ActionBtn icon="scan" label={t('gameReview.newScan')} onPress={() => newScan('board')} />
-            <ActionBtn icon="bookmark" label={t('gameReview.save')} onPress={() => setShowSave(true)} />
-            <ActionBtn icon="share" label={t('gameReview.share')} onPress={() => setShowShare(true)} />
             <ActionBtn icon="pencil" label={t('gameReview.edit')} onPress={() => { if (router.canDismiss()) router.dismissAll(); router.push('/confirm-position'); }} />
+            <ActionBtn icon="share" label={t('gameReview.share')} onPress={() => setShowShare(true)} />
+            <ActionBtn icon="bookmark" label={t('gameReview.save')} onPress={() => setShowSave(true)} />
           </>
         )}
       </View>
