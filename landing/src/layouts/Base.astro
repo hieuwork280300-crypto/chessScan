@@ -3,28 +3,55 @@ import '../styles/global.css';
 
 interface Props { title?: string; description?: string; }
 const {
-  title = 'ChessCopilot — Snap any chessboard, see the winning move',
-  description = 'Scan games, analyze moves, improve faster. ChessCopilot reads any chessboard or paper score sheet and shows your best move instantly — powered by the Stockfish engine, right on your phone.',
+  title = 'ChessCopilot — Chess Scanner App & Stockfish Analysis',
+  description = 'Chess scanner app for club players. ChessCopilot reads any board or paper score sheet from a photo and shows the best move with the Stockfish engine.',
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImage = new URL('/og.png', Astro.site);
+const site = Astro.site?.toString();
 
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: 'ChessCopilot',
-  operatingSystem: 'iOS',
-  applicationCategory: 'GameApplication',
-  description,
-  url: Astro.site?.toString(),
-  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: 'Free to try, with an optional subscription' },
-  featureList: [
-    'Scan a chess position from a photo or screenshot',
-    'Digitize handwritten paper score sheets',
-    'Best move and evaluation via the Stockfish engine',
-    'Full move-by-move game review',
-  ],
-};
+const fontsHref = 'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..900;1,9..144,400..600&family=Hanken+Grotesk:wght@400;500;600;700&family=Caveat:wght@500;600;700&display=swap';
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'MobileApplication',
+    name: 'ChessCopilot',
+    alternateName: 'Chess Copilot',
+    operatingSystem: 'iOS, Android',
+    applicationCategory: 'GameApplication',
+    description,
+    url: site,
+    inLanguage: ['en', 'vi'],
+    publisher: { '@type': 'Organization', name: 'ChessCopilot', url: site },
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: 'Free to try, with an optional subscription' },
+    featureList: [
+      'Scan a chess position from a photo, screenshot, or angled physical board',
+      'Get the position as a FEN string, the best move, and the evaluation',
+      'Digitize handwritten or printed paper score sheets',
+      'Best move and evaluation via the on-device Stockfish engine',
+      'Full move-by-move game review',
+      'Export as PGN or open in Lichess and Chess.com',
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: 'ChessCopilot',
+    url: site,
+    logo: new URL('/apple-touch-icon.png', Astro.site).toString(),
+    description: 'ChessCopilot makes chess analysis accessible to every club player — scan any board or score sheet and get instant Stockfish engine analysis on your phone.',
+    contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', email: 'support@chesscopilot.org' },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'ChessCopilot',
+    url: site,
+    inLanguage: ['en', 'vi'],
+    publisher: { '@type': 'Organization', name: 'ChessCopilot', url: site },
+  },
+];
 ---
 <!doctype html>
 <html lang="en">
@@ -56,8 +83,11 @@ const jsonLd = {
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..900;1,9..144,400..600&family=Hanken+Grotesk:wght@400;500;600;700&family=Caveat:wght@500;600;700&display=swap" rel="stylesheet" />
-  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+  <link rel="preload" as="style" href={fontsHref} onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link rel="stylesheet" href={fontsHref} /></noscript>
+  {jsonLd.map((schema) => (
+    <script type="application/ld+json" set:html={JSON.stringify(schema)} />
+  ))}
 </head>
 <body>
   <slot />

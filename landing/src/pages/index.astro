@@ -13,6 +13,26 @@ import moves from '../assets/moves.png';
 import settingsImg from '../assets/settings.png';
 import welcome from '../assets/welcome.png';
 import sheet from '../assets/sheet.png';
+
+const faqs = [
+  ['What is ChessCopilot?', "ChessCopilot is a mobile app for iOS and Android that scans any chessboard or paper score sheet from a photo and gives you instant analysis from the Stockfish engine — the best move, the evaluation, and the lines behind it — right on your phone."],
+  ['Can it read a real, physical chessboard from a photo?', 'Yes. ChessCopilot reads physical wooden boards photographed at an angle, on-screen screenshots, and printed diagrams. It auto-corrects the orientation, rebuilds the exact position, and flags any square it is unsure about.'],
+  ['What does the position scanner output?', 'For every scanned position you get a FEN string, the best move in standard chess notation, the evaluation in pawns, and the top engine lines. You can copy the FEN to use it anywhere.'],
+  ['Does ChessCopilot work offline?', 'The Stockfish engine runs 100% on-device, so analysis works without an internet connection. A connection is only used for the initial AI vision step that reads the board or score sheet from your photo.'],
+  ['Can it read handwritten paper score sheets?', 'Yes. ChessCopilot digitizes both handwritten and printed tournament score sheets, validates the game, fixes common notation slips, and reviews every move with the engine.'],
+  ['Which phones does it support?', 'ChessCopilot is available on iOS (App Store) and Android (Google Play). No account is required, and your games stay on your phone.'],
+  ['Is ChessCopilot free?', 'ChessCopilot is free to download and try. An optional subscription unlocks unlimited scans and the full set of features.'],
+  ['Can I export my games to Lichess or Chess.com?', 'Yes. Any reviewed game can be exported as a PGN file or opened straight in Lichess and Chess.com for deeper study.'],
+];
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.map(([q, a]) => ({
+    '@type': 'Question',
+    name: q,
+    acceptedAnswer: { '@type': 'Answer', text: a },
+  })),
+};
 ---
 <Base>
   <header class="nav" id="nav">
@@ -57,7 +77,7 @@ import sheet from '../assets/sheet.png';
           <div class="phone-stage">
             <div class="phone">
               <div class="screen scanfx">
-                <Image class="sf-result" src={hero} alt="ChessCopilot showing the best move, evaluation bar and engine lines after scanning a chess position" width={296} densities={[2, 3]} quality={88} format="webp" loading="eager" />
+                <Image class="sf-result" src={hero} alt="ChessCopilot showing the best move, evaluation bar and engine lines after scanning a chess position" width={296} densities={[2, 3]} quality={88} format="webp" loading="eager" fetchpriority="high" />
                 <Image class="sf-real" src={scan} alt="" aria-hidden="true" width={296} densities={[2, 3]} quality={88} format="webp" loading="eager" />
                 <div class="scan"></div>
               </div>
@@ -111,7 +131,7 @@ import sheet from '../assets/sheet.png';
           <ul class="flist">
             <li><span class="ck">✓</span> Physical boards photographed at an angle, screenshots, and diagrams</li>
             <li><span class="ck">✓</span> Auto-corrects orientation and flags any square it's unsure about</li>
-            <li><span class="ck">✓</span> Best move, evaluation bar, and the top engine lines to study</li>
+            <li><span class="ck">✓</span> Get the position as a FEN string, the best move, and the evaluation</li>
             <li><span class="ck">✓</span> "Play from here" to explore the position move by move</li>
           </ul>
         </div>
@@ -185,6 +205,52 @@ import sheet from '../assets/sheet.png';
             <div class="stat reveal" data-d="3"><b data-count="100" data-suffix="%">100%</b><span>On-device Stockfish engine</span></div>
             <div class="stat reveal" data-d="4"><b data-count="0">0</b><span>Accounts. Your games stay on your phone</span></div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq">
+      <script type="application/ld+json" set:html={JSON.stringify(faqLd)} is:inline />
+      <div class="wrap">
+        <div class="sec-head center reveal">
+          <p class="eyebrow">Good to know</p>
+          <h2>Frequently asked questions</h2>
+          <p>Everything club players ask before their first scan.</p>
+        </div>
+        <div class="faq reveal" data-d="1">
+          <details>
+            <summary>What is ChessCopilot?</summary>
+            <p>ChessCopilot is a mobile app for iOS and Android that scans any chessboard or paper score sheet from a photo and gives you instant analysis from the Stockfish engine — the best move, the evaluation, and the lines behind it — right on your phone. It's built for club-level players who want a fast answer without entering a position by hand.</p>
+          </details>
+          <details>
+            <summary>Can it read a real, physical chessboard from a photo?</summary>
+            <p>Yes. ChessCopilot reads physical wooden boards photographed at an angle, on-screen screenshots, and printed diagrams. It auto-corrects the orientation, rebuilds the exact position, and flags any square it's unsure about so you can confirm in one glance.</p>
+          </details>
+          <details>
+            <summary>What does the position scanner output?</summary>
+            <p>For every scanned position you get a FEN string, the best move in standard chess notation, the evaluation in pawns, and the top engine lines. You can copy the FEN to use it anywhere, or tap "Play from here" to explore the position move by move.</p>
+          </details>
+          <details>
+            <summary>Does ChessCopilot work offline?</summary>
+            <p>The Stockfish engine runs 100% on-device, so analysis works without an internet connection. A connection is only used for the initial AI vision step that reads the board or score sheet from your photo.</p>
+          </details>
+          <details>
+            <summary>Can it read handwritten paper score sheets?</summary>
+            <p>Yes. ChessCopilot digitizes both handwritten and printed tournament score sheets. It reads the notation, validates the game, fixes common notation slips automatically, and then reviews every move with the engine to flag your blunders, mistakes, and key turning points.</p>
+          </details>
+          <details>
+            <summary>Which phones does it support?</summary>
+            <p>ChessCopilot is available on iOS (App Store) and Android (Google Play). No account is required, and your games stay on your phone.</p>
+          </details>
+          <details>
+            <summary>Is ChessCopilot free?</summary>
+            <p>ChessCopilot is free to download and try. An optional subscription unlocks unlimited scans and the full set of features.</p>
+          </details>
+          <details>
+            <summary>Can I export my games to Lichess or Chess.com?</summary>
+            <p>Yes. Any reviewed game can be exported as a PGN file or opened straight in Lichess and Chess.com for deeper study.</p>
+          </details>
         </div>
       </div>
     </section>
