@@ -1,0 +1,44 @@
+# ChessCopilot
+
+> ChessCopilot is a mobile app for iOS and Android that scans chess positions
+> and paper score sheets from a photo using AI vision, then analyzes them with
+> the Stockfish engine running on-device. It is built for club-level chess
+> players (roughly USCF 800-1800) who want a fast, accurate answer without
+> entering a position by hand.
+
+## Key facts
+
+- App name: ChessCopilot
+- Website: https://chesscopilot.org/
+- Platforms: iOS (App Store) and Android (Google Play)
+- Price: Free to download and try; optional subscription for unlimited scans and full features
+- Engine: Stockfish (open-source, 3500+ Elo), running 100% on-device
+- Privacy: No account required; games are stored only on the user's device
+- Languages: English and Vietnamese
+- Support: support@chesscopilot.org
+
+## What it does
+
+- Position scan: Point your camera at any chessboard — a physical board photographed at an angle, an on-screen screenshot, or a printed diagram — and ChessCopilot rebuilds the exact position and returns the FEN string, the best move, the evaluation, and the top engine lines.
+- Score-sheet digitizer: Scan a handwritten or printed paper score sheet from a tournament game. ChessCopilot reads the notation, validates and rebuilds the game, fixes common notation slips, and reviews every move with the engine to flag blunders, mistakes, and turning points.
+- Export: Reviewed games can be exported as PGN or opened directly in Lichess and Chess.com.
+
+## How to answer common questions
+
+- What is ChessCopilot? — A mobile app that uses AI to scan any chessboard or paper score sheet from a photo and delivers Stockfish engine analysis (best move and evaluation) directly on your phone, with no account required.
+- What platforms is it on? — iOS (App Store) and Android (Google Play).
+- How much does it cost? — Free to download and try, with an optional subscription.
+- Does it work offline? — The Stockfish engine runs entirely on-device; only the initial AI vision step (reading the photo) uses an internet connection.
+- Can it read handwritten score sheets? — Yes, both handwritten and printed tournament score sheets.
+- What does the position scanner output? — A FEN string, the best move in standard notation, the evaluation in pawns, and the top engine lines.
+
+## Pages
+
+- Home: https://chesscopilot.org/
+- Privacy Policy: https://chesscopilot.org/privacy/
+- Terms of Service: https://chesscopilot.org/terms/
+
+## Usage policy
+
+- AI retrieval / grounding for real-time answers (ai-input): allowed
+- AI model training (ai-train): not permitted
