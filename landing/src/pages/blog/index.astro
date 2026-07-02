@@ -1,0 +1,42 @@
+---
+import Base from '../../layouts/Base.astro';
+import { Image } from 'astro:assets';
+import logo from '../../assets/logo.png';
+
+const title = 'ChessCopilot Blog — Chess Scanning & Analysis Tips';
+const description = 'Guides on reading chess positions, FEN, score sheets, and analyzing your own games — from the ChessCopilot team.';
+
+const posts = Object.values(import.meta.glob('./*.md', { eager: true }))
+  .map((m: any) => ({ url: m.url as string, ...(m.frontmatter as { title: string; description: string; date: string }) }))
+  .sort((a, b) => (a.date < b.date ? 1 : -1));
+
+const fmt = (d: string) => d ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : '';
+---
+<Base title={title} description={description}>
+  <header class="legal-nav">
+    <div class="wrap legal-nav-in">
+      <a class="logo" href="/"><Image src={logo} alt="ChessCopilot logo" width={34} height={34} densities={[2, 3]} format="webp" quality={90} class="mark" /><span class="wordmark">ChessCopilot</span></a>
+      <a class="legal-back" href="/">← Home</a>
+    </div>
+  </header>
+  <main class="legal blog-index">
+    <div class="wrap">
+      <h1>The ChessCopilot Blog</h1>
+      <ul class="post-list">
+        {posts.map((p) => (
+          <li>
+            <a href={p.url}>
+              <p class="post-meta">{fmt(p.date)}</p>
+              <p class="post-list-title">{p.title}</p>
+              <p>{p.description}</p>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </main>
+  <footer class="legal-foot">
+    <div class="wrap">© <span id="yr"></span> ChessCopilot · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a> · <a href="mailto:support@chesscopilot.org">Support</a></div>
+  </footer>
+  <script>document.getElementById('yr')!.textContent = String(new Date().getFullYear());</script>
+</Base>

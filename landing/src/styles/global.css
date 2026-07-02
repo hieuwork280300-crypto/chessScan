@@ -207,6 +207,20 @@ section{padding:88px 0}
 .cta-row{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;position:relative}
 .cta input{padding:13px 18px;border-radius:999px;border:1px solid var(--line);background:var(--paper);font:inherit;min-width:220px}
 
+/* Blog */
+.post-meta{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--sage);font-weight:600;margin-bottom:2px}
+.post-cta{margin-top:44px;padding-top:30px;border-top:1px solid var(--line);text-align:center}
+.post-cta p{max-width:48ch;margin:0 auto 18px;color:var(--ink-soft);font-size:16px}
+.post-cta .store-badge{margin:0 auto}
+.blog-index h1{margin-bottom:26px}
+.post-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:0}
+.post-list li{padding:22px 0;border-bottom:1px solid var(--line)}
+.post-list a{display:block;color:var(--ink);text-decoration:none}
+.post-list a:hover .post-list-title{color:var(--sage)}
+.post-list-title{font-family:"Fraunces";font-weight:600;font-size:22px;line-height:1.25;margin:0}
+.post-list p{color:var(--ink-soft);font-size:15.5px;line-height:1.6;margin:6px 0 0}
+.post-list .post-meta{margin-bottom:6px}
+
 /* Feature landing pages (/scan, /scoresheet) */
 .shot-row{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin:34px auto;max-width:760px}
 .shot-row .gphone{border-radius:26px;overflow:hidden;box-shadow:var(--shadow);background:#000;line-height:0}
