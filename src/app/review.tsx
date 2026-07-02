@@ -27,6 +27,7 @@ import { reviewGame, type GameReview, type MoveQuality } from '@/lib/gameReview'
 import { getScan } from '@/lib/scanStore';
 import { fenAtPly } from '@/lib/validation';
 import { addGame, newGameId, shortDate } from '@/lib/games';
+import { noteSaveAndMaybeAskForReview } from '@/lib/rating';
 import { STD_FEN, STARTING_FEN, SCAN_FEN, ENGINE_DEPTH } from '@/constants/chess';
 import { C, ink, sub } from '@/constants/colors';
 import type { MultiPVLine, Ply, Result, ReviewMode, SavedGame, Square } from '@/types/chess';
@@ -554,11 +555,15 @@ export default function Review() {
     setShowSave(false);
     // Reuse the id when editing a saved game (or after this scan's first save) so addGame UPDATES it
     // rather than adding a duplicate every time the user re-saves.
+    const isNewSave = !editId;
     const id = editId ?? newGameId();
     if (!editId) setEditId(id);
     const savedAt = Date.now();
     const ok = await addGame({ ...buildGame(form), id, savedAt, dateSavedLabel: shortDate(savedAt) });
     toast(ok ? t('save.saved') : t('save.failed'));
+    // A successful first save is a strong "this was useful" signal → the right moment to (maybe) ask
+    // for an App Store rating. Only on genuinely new saves, never on re-saves/edits. Fire-and-forget.
+    if (ok && isNewSave) void noteSaveAndMaybeAskForReview();
   }
   async function exportPgn() {
     const ok = await sharePGN(buildGame(meta ?? saveDefaults), isSheet ? 'chesscopilot-game.pgn' : 'chesscopilot-position.pgn');

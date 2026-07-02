@@ -17,7 +17,13 @@ const KEYS = {
   scanUsage: 'cs-scan-usage',
   tier: 'cs-tier',
   subStartedAt: 'cs-sub-started',
+  review: 'cs-review-meta',
 } as const;
+
+// In-app rating prompt state. `saves` counts successful game saves (a positive engagement
+// signal); `prompted` flips true once we've asked, so we never nag the same user twice.
+export type ReviewMeta = { saves: number; prompted: boolean };
+const DEFAULT_REVIEW_META: ReviewMeta = { saves: 0, prompted: false };
 
 export const DEFAULT_PROFILE: UserProfile = { displayName: '' };
 
@@ -134,6 +140,14 @@ export async function loadSubStartedAt(): Promise<number | null> {
   try { const v = await AsyncStorage.getItem(KEYS.subStartedAt); const n = v ? parseInt(v, 10) : NaN; return Number.isFinite(n) ? n : null; }
   catch { return null; }
 }
+
+// ── In-app rating prompt state (see lib/rating) ──
+export async function loadReviewMeta(): Promise<ReviewMeta> {
+  const m = await getJSON<unknown>(KEYS.review, {});
+  const safe = m && typeof m === 'object' && !Array.isArray(m) ? (m as Partial<ReviewMeta>) : {};
+  return { ...DEFAULT_REVIEW_META, ...safe };
+}
+export const saveReviewMeta = (m: ReviewMeta) => setJSON(KEYS.review, m);
 
 // ── Last crash (written by the global error handler; surfaced + cleared on next launch) ──
 export const saveLastCrash = (c: CrashRecord) => setJSON(KEYS.crash, c);
