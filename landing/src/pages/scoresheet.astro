@@ -1,0 +1,97 @@
+---
+import Base from '../layouts/Base.astro';
+import { Image } from 'astro:assets';
+import logo from '../assets/logo.png';
+import sheet from '../assets/sheet.png';
+import moves from '../assets/moves.png';
+import review from '../assets/review.png';
+
+const APP_STORE_URL = 'https://apps.apple.com/us/app/chesscopilot/id6780104114';
+
+const title = 'Chess Scoresheet Scanner — Paper to PGN + Engine Review';
+const description = 'ChessCopilot scans a handwritten or printed chess score sheet, rebuilds the game, and reviews every move with Stockfish. Export as PGN or open in Lichess and Chess.com.';
+
+const faqs = [
+  ['How do I digitize a paper chess score sheet?', 'Take a photo of your handwritten or printed score sheet. ChessCopilot reads the notation, validates the game, fixes common notation slips, and rebuilds the full game — ready to review or export.'],
+  ['Does it read handwritten notation?', 'Yes. ChessCopilot is built for real tournament score sheets, including handwritten moves, corrections, and crossed-out notation. You can fix any uncertain move with one tap.'],
+  ['Can I export the game to PGN or Lichess?', 'Yes. Every digitized game exports as a PGN file or opens straight in Lichess and Chess.com for deeper study.'],
+  ['Does it analyze the game?', 'Yes. After rebuilding the game, the on-device Stockfish engine reviews every move and flags your blunders, mistakes, and the key turning points — offline, no account needed.'],
+  ['Is it free?', 'ChessCopilot is free to download and try, with an optional subscription for unlimited scans. Available now on iOS, with Android coming soon.'],
+];
+const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) };
+const badge = APP_STORE_URL;
+---
+<Base title={title} description={description}>
+  <header class="legal-nav">
+    <div class="wrap legal-nav-in">
+      <a class="logo" href="/"><Image src={logo} alt="ChessCopilot logo" width={34} height={34} densities={[2, 3]} format="webp" quality={90} class="mark" /><span class="wordmark">ChessCopilot</span></a>
+      <a class="legal-back" href="/">← Home</a>
+    </div>
+  </header>
+
+  <script type="application/ld+json" set:html={JSON.stringify(faqLd)} is:inline />
+
+  <main>
+    <section class="cmp-hero">
+      <div class="wrap">
+        <p class="eyebrow">Score-sheet digitizer</p>
+        <h1>Turn a paper score sheet into a full game review</h1>
+        <p class="lead">Scan the score sheet from your last tournament game. ChessCopilot reads the handwriting, rebuilds the game, and reviews every move with Stockfish — then exports to PGN, Lichess, or Chess.com.</p>
+        <div class="cmp-cta" style="margin:0">
+          <a class="store-badge" href={badge} target="_blank" rel="noopener" aria-label="Download ChessCopilot on the App Store">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16.5 1.6c.1 1-.3 2-1 2.8-.7.8-1.7 1.4-2.7 1.3-.1-1 .4-2 1-2.7.7-.8 1.8-1.4 2.7-1.4zM19.6 17c-.5 1.2-.8 1.7-1.4 2.7-.9 1.4-2.2 3.2-3.8 3.2-1.4 0-1.8-.9-3.7-.9s-2.3.9-3.7.9c-1.6 0-2.8-1.6-3.7-3C.9 15.9.6 11.2 2.5 8.7 3.7 7 5.5 6 7.2 6c1.5 0 2.4.9 3.7.9 1.2 0 2-.9 3.7-.9 1.3 0 2.7.7 3.7 2-3.3 1.8-2.7 6.4 1.3 9z"/></svg>
+            <span><small>Download on the</small><b>App Store</b></span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="shot-row">
+        <div class="gphone"><Image src={sheet} alt="A photo of a real handwritten paper chess score sheet in ChessCopilot" width={200} densities={[2, 3]} quality={88} format="webp" loading="lazy" /></div>
+        <div class="gphone"><Image src={moves} alt="ChessCopilot reading the moves from a scanned score sheet into a clean move list" width={200} densities={[2, 3]} quality={88} format="webp" loading="lazy" /></div>
+        <div class="gphone"><Image src={review} alt="ChessCopilot reviewing the digitized game move by move with engine evaluation" width={200} densities={[2, 3]} quality={88} format="webp" loading="lazy" /></div>
+      </div>
+
+      <div class="cmp-prose">
+        <h2>From paper to PGN in seconds</h2>
+        <p>Manually typing a game into an analysis board is slow and error-prone. ChessCopilot reads your score sheet with AI trained on chess notation, so a full tournament game becomes a clean digital record in seconds — no more losing games to a drawer full of paper.</p>
+
+        <h2>What it handles</h2>
+        <ul>
+          <li><span class="ck">✓</span> <span><b>Handwritten and printed</b> score sheets from real tournaments.</span></li>
+          <li><span class="ck">✓</span> <span><b>Validates the game</b> and fixes common notation slips automatically.</span></li>
+          <li><span class="ck">✓</span> <span><b>Flags illegal or uncertain moves</b> so you can correct them with one tap.</span></li>
+        </ul>
+
+        <h2>Review and export</h2>
+        <ul>
+          <li><span class="ck">✓</span> <span>A full <b>move-by-move engine review</b> that flags blunders, mistakes, and turning points.</span></li>
+          <li><span class="ck">✓</span> <span>Export as <b>PGN</b> or open straight in <b>Lichess</b> and <b>Chess.com</b>.</span></li>
+          <li><span class="ck">✓</span> <span>Runs the Stockfish engine <b>on-device</b> — offline, no account.</span></li>
+        </ul>
+      </div>
+
+      <div class="cmp-cta">
+        <a class="store-badge" href={badge} target="_blank" rel="noopener" aria-label="Download ChessCopilot on the App Store">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16.5 1.6c.1 1-.3 2-1 2.8-.7.8-1.7 1.4-2.7 1.3-.1-1 .4-2 1-2.7.7-.8 1.8-1.4 2.7-1.4zM19.6 17c-.5 1.2-.8 1.7-1.4 2.7-.9 1.4-2.2 3.2-3.8 3.2-1.4 0-1.8-.9-3.7-.9s-2.3.9-3.7.9c-1.6 0-2.8-1.6-3.7-3C.9 15.9.6 11.2 2.5 8.7 3.7 7 5.5 6 7.2 6c1.5 0 2.4.9 3.7.9 1.2 0 2-.9 3.7-.9 1.3 0 2.7.7 3.7 2-3.3 1.8-2.7 6.4 1.3 9z"/></svg>
+          <span><small>Download on the</small><b>App Store</b></span>
+        </a>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="wrap">
+        <div class="sec-head center"><p class="eyebrow">Good to know</p><h2>Frequently asked questions</h2></div>
+        <div class="faq">
+          {faqs.map(([q, a]) => (<details><summary>{q}</summary><p>{a}</p></details>))}
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="legal-foot">
+    <div class="wrap">© <span id="yr"></span> ChessCopilot · <a href="/scan/">Scan a board</a> · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a> · <a href="mailto:support@chesscopilot.org">Support</a></div>
+  </footer>
+  <script>document.getElementById('yr')!.textContent = String(new Date().getFullYear());</script>
+</Base>

@@ -207,6 +207,11 @@ section{padding:88px 0}
 .cta-row{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;position:relative}
 .cta input{padding:13px 18px;border-radius:999px;border:1px solid var(--line);background:var(--paper);font:inherit;min-width:220px}
 
+/* Feature landing pages (/scan, /scoresheet) */
+.shot-row{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin:34px auto;max-width:760px}
+.shot-row .gphone{border-radius:26px;overflow:hidden;box-shadow:var(--shadow);background:#000;line-height:0}
+.shot-row .gphone img{display:block;height:auto}
+
 /* Comparison page */
 .cmp-hero{padding:56px 0 8px;text-align:center}
 .cmp-hero h1{font-size:clamp(32px,5vw,52px);line-height:1.08;margin:14px 0 0}

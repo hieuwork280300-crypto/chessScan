@@ -1,0 +1,100 @@
+---
+import Base from '../layouts/Base.astro';
+import { Image } from 'astro:assets';
+import logo from '../assets/logo.png';
+import scan from '../assets/scan.png';
+import hero from '../assets/hero.png';
+import confirm from '../assets/confirm.png';
+
+const APP_STORE_URL = 'https://apps.apple.com/us/app/chesscopilot/id6780104114';
+
+const title = 'Chess Scanner App — Scan Any Position, Get the Best Move';
+const description = 'ChessCopilot is a chess scanner app that reads any board from a photo — a real angled board, a screenshot, or a diagram — and returns the FEN, best move, and Stockfish evaluation offline.';
+
+const faqs = [
+  ['How do I scan a chess position from a photo?', 'Open ChessCopilot, point your camera at the board (or pick a photo from your gallery), and the app rebuilds the exact position. You confirm it in one glance, then get the best move and evaluation instantly.'],
+  ['Can it scan a real, physical chessboard?', 'Yes. ChessCopilot reads physical wooden boards photographed at an angle, on-screen screenshots, and printed diagrams. It auto-corrects the orientation and flags any square it is unsure about.'],
+  ['What does the scanner output?', 'You get the position as a FEN string, the best move in standard notation, the evaluation in pawns, and the top engine lines. You can copy the FEN or tap "Play from here" to explore.'],
+  ['Does the analysis work offline?', 'Yes. The Stockfish engine runs 100% on your phone. A connection is only used for the initial photo recognition step.'],
+  ['Is it free?', 'ChessCopilot is free to download and try, with an optional subscription for unlimited scans. Available now on iOS, with Android coming soon.'],
+];
+const faqLd = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) };
+const badge = APP_STORE_URL;
+---
+<Base title={title} description={description}>
+  <header class="legal-nav">
+    <div class="wrap legal-nav-in">
+      <a class="logo" href="/"><Image src={logo} alt="ChessCopilot logo" width={34} height={34} densities={[2, 3]} format="webp" quality={90} class="mark" /><span class="wordmark">ChessCopilot</span></a>
+      <a class="legal-back" href="/">← Home</a>
+    </div>
+  </header>
+
+  <script type="application/ld+json" set:html={JSON.stringify(faqLd)} is:inline />
+
+  <main>
+    <section class="cmp-hero">
+      <div class="wrap">
+        <p class="eyebrow">Chess position scanner</p>
+        <h1>Scan any chess position and get the best move</h1>
+        <p class="lead">Point your phone at any chessboard — a real board at the table, a screenshot, or a diagram in a book — and ChessCopilot reads the position and shows the strongest move in seconds, powered by the Stockfish engine, offline.</p>
+        <div class="cmp-cta" style="margin:0">
+          <a class="store-badge" href={badge} target="_blank" rel="noopener" aria-label="Download ChessCopilot on the App Store">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16.5 1.6c.1 1-.3 2-1 2.8-.7.8-1.7 1.4-2.7 1.3-.1-1 .4-2 1-2.7.7-.8 1.8-1.4 2.7-1.4zM19.6 17c-.5 1.2-.8 1.7-1.4 2.7-.9 1.4-2.2 3.2-3.8 3.2-1.4 0-1.8-.9-3.7-.9s-2.3.9-3.7.9c-1.6 0-2.8-1.6-3.7-3C.9 15.9.6 11.2 2.5 8.7 3.7 7 5.5 6 7.2 6c1.5 0 2.4.9 3.7.9 1.2 0 2-.9 3.7-.9 1.3 0 2.7.7 3.7 2-3.3 1.8-2.7 6.4 1.3 9z"/></svg>
+            <span><small>Download on the</small><b>App Store</b></span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="shot-row">
+        <div class="gphone"><Image src={scan} alt="Scanning a real angled wooden chessboard with the ChessCopilot camera" width={200} densities={[2, 3]} quality={88} format="webp" loading="lazy" /></div>
+        <div class="gphone"><Image src={confirm} alt="Confirming the recognized chess position and its FEN before analysis" width={200} densities={[2, 3]} quality={88} format="webp" loading="lazy" /></div>
+        <div class="gphone"><Image src={hero} alt="ChessCopilot showing the best move, evaluation bar and engine lines for a scanned position" width={200} densities={[2, 3]} quality={88} format="webp" loading="lazy" /></div>
+      </div>
+
+      <div class="cmp-prose">
+        <h2>What ChessCopilot can read</h2>
+        <ul>
+          <li><span class="ck">✓</span> <span><b>Real, physical boards</b> photographed at an angle — tilted, shadowed, mid-game.</span></li>
+          <li><span class="ck">✓</span> <span><b>Screenshots</b> from Lichess, Chess.com, streams, or puzzle apps.</span></li>
+          <li><span class="ck">✓</span> <span><b>Printed diagrams</b> from books, magazines, and worksheets.</span></li>
+        </ul>
+
+        <h2>What you get from every scan</h2>
+        <ul>
+          <li><span class="ck">✓</span> <span>The position as a <b>FEN string</b> you can copy anywhere.</span></li>
+          <li><span class="ck">✓</span> <span>The <b>best move</b> in standard notation, plus the evaluation in pawns.</span></li>
+          <li><span class="ck">✓</span> <span>The <b>top engine lines</b> to study — and a "Play from here" board to explore.</span></li>
+        </ul>
+
+        <h2>How it works</h2>
+        <p>Point your camera at the board. The vision AI recognizes every piece and rebuilds the position — you confirm it in one glance. Then the on-device Stockfish engine returns the best move, the evaluation, and the lines behind it. No account, and your positions stay on your phone.</p>
+
+        <h2>Why on-device matters</h2>
+        <p>Unlike scanners that need a server, ChessCopilot runs Stockfish directly on your phone. That means analysis works offline — perfect for a crowded tournament hall or a spotty connection — with no waiting and nothing uploaded.</p>
+      </div>
+
+      <div class="cmp-cta">
+        <a class="store-badge" href={badge} target="_blank" rel="noopener" aria-label="Download ChessCopilot on the App Store">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16.5 1.6c.1 1-.3 2-1 2.8-.7.8-1.7 1.4-2.7 1.3-.1-1 .4-2 1-2.7.7-.8 1.8-1.4 2.7-1.4zM19.6 17c-.5 1.2-.8 1.7-1.4 2.7-.9 1.4-2.2 3.2-3.8 3.2-1.4 0-1.8-.9-3.7-.9s-2.3.9-3.7.9c-1.6 0-2.8-1.6-3.7-3C.9 15.9.6 11.2 2.5 8.7 3.7 7 5.5 6 7.2 6c1.5 0 2.4.9 3.7.9 1.2 0 2-.9 3.7-.9 1.3 0 2.7.7 3.7 2-3.3 1.8-2.7 6.4 1.3 9z"/></svg>
+          <span><small>Download on the</small><b>App Store</b></span>
+        </a>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="wrap">
+        <div class="sec-head center"><p class="eyebrow">Good to know</p><h2>Frequently asked questions</h2></div>
+        <div class="faq">
+          {faqs.map(([q, a]) => (<details><summary>{q}</summary><p>{a}</p></details>))}
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="legal-foot">
+    <div class="wrap">© <span id="yr"></span> ChessCopilot · <a href="/scoresheet/">Score sheets</a> · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a> · <a href="mailto:support@chesscopilot.org">Support</a></div>
+  </footer>
+  <script>document.getElementById('yr')!.textContent = String(new Date().getFullYear());</script>
+</Base>
