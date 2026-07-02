@@ -14,13 +14,15 @@ import settingsImg from '../assets/settings.png';
 import welcome from '../assets/welcome.png';
 import sheet from '../assets/sheet.png';
 
+const APP_STORE_URL = 'https://apps.apple.com/us/app/chesscopilot/id6780104114';
+
 const faqs = [
   ['What is ChessCopilot?', "ChessCopilot is a mobile app for iOS and Android that scans any chessboard or paper score sheet from a photo and gives you instant analysis from the Stockfish engine — the best move, the evaluation, and the lines behind it — right on your phone."],
   ['Can it read a real, physical chessboard from a photo?', 'Yes. ChessCopilot reads physical wooden boards photographed at an angle, on-screen screenshots, and printed diagrams. It auto-corrects the orientation, rebuilds the exact position, and flags any square it is unsure about.'],
   ['What does the position scanner output?', 'For every scanned position you get a FEN string, the best move in standard chess notation, the evaluation in pawns, and the top engine lines. You can copy the FEN to use it anywhere.'],
   ['Does ChessCopilot work offline?', 'The Stockfish engine runs 100% on-device, so analysis works without an internet connection. A connection is only used for the initial AI vision step that reads the board or score sheet from your photo.'],
   ['Can it read handwritten paper score sheets?', 'Yes. ChessCopilot digitizes both handwritten and printed tournament score sheets, validates the game, fixes common notation slips, and reviews every move with the engine.'],
-  ['Which phones does it support?', 'ChessCopilot is available on iOS (App Store) and Android (Google Play). No account is required, and your games stay on your phone.'],
+  ['Which phones does it support?', 'ChessCopilot is available now on iOS (App Store), with the Android version coming soon to Google Play. No account is required, and your games stay on your phone.'],
   ['Is ChessCopilot free?', 'ChessCopilot is free to download and try. An optional subscription unlocks unlimited scans and the full set of features.'],
   ['Can I export my games to Lichess or Chess.com?', 'Yes. Any reviewed game can be exported as a PGN file or opened straight in Lichess and Chess.com for deeper study.'],
 ];
@@ -57,14 +59,14 @@ const faqLd = {
           <h1 class="reveal in" data-d="1">Point. Scan.<br>See the <span class="scribble"><span class="em">winning move</span><svg viewBox="0 0 300 18"><path d="M4 12 C 70 4, 150 16, 296 6"/></svg></span>.</h1>
           <p class="lead reveal in" data-d="2">ChessCopilot reads <b>any</b> chessboard — a photo, a screenshot, even a handwritten score sheet — and shows your best move in seconds. Powered by the Stockfish engine, right on your phone.</p>
           <div class="hero-cta reveal in" data-d="3">
-            <a class="store-badge" href="#get" aria-label="Download on the App Store">
+            <a class="store-badge" href={APP_STORE_URL} target="_blank" rel="noopener" aria-label="Download ChessCopilot on the App Store">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16.5 1.6c.1 1-.3 2-1 2.8-.7.8-1.7 1.4-2.7 1.3-.1-1 .4-2 1-2.7.7-.8 1.8-1.4 2.7-1.4zM19.6 17c-.5 1.2-.8 1.7-1.4 2.7-.9 1.4-2.2 3.2-3.8 3.2-1.4 0-1.8-.9-3.7-.9s-2.3.9-3.7.9c-1.6 0-2.8-1.6-3.7-3C.9 15.9.6 11.2 2.5 8.7 3.7 7 5.5 6 7.2 6c1.5 0 2.4.9 3.7.9 1.2 0 2-.9 3.7-.9 1.3 0 2.7.7 3.7 2-3.3 1.8-2.7 6.4 1.3 9z"/></svg>
               <span><small>Download on the</small><b>App Store</b></span>
             </a>
-            <a class="store-badge" href="#" aria-label="Get it on Google Play">
+            <span class="store-badge is-soon" role="img" aria-label="ChessCopilot for Android — coming soon to Google Play">
               <svg width="20" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M4.5 2.5 L4.5 21.5 L19.5 12 Z"/></svg>
-              <span><small>Get it on</small><b>Google Play</b></span>
-            </a>
+              <span><small>Coming soon to</small><b>Google Play</b></span>
+            </span>
           </div>
           <div class="trust reveal in" data-d="4">
             <span><i class="dot"></i> Reads boards at an angle</span>
@@ -241,7 +243,7 @@ const faqLd = {
           </details>
           <details>
             <summary>Which phones does it support?</summary>
-            <p>ChessCopilot is available on iOS (App Store) and Android (Google Play). No account is required, and your games stay on your phone.</p>
+            <p>ChessCopilot is available now on iOS (App Store), with the Android version coming soon to Google Play. No account is required, and your games stay on your phone.</p>
           </details>
           <details>
             <summary>Is ChessCopilot free?</summary>
@@ -262,14 +264,14 @@ const faqLd = {
           <h2>Your next best move is one snap away.</h2>
           <p class="lead">Download ChessCopilot and turn every board you see into a lesson.</p>
           <div class="cta-row">
-            <a class="store-badge" href="#" aria-label="Download on the App Store">
+            <a class="store-badge" href={APP_STORE_URL} target="_blank" rel="noopener" aria-label="Download ChessCopilot on the App Store">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16.5 1.6c.1 1-.3 2-1 2.8-.7.8-1.7 1.4-2.7 1.3-.1-1 .4-2 1-2.7.7-.8 1.8-1.4 2.7-1.4zM19.6 17c-.5 1.2-.8 1.7-1.4 2.7-.9 1.4-2.2 3.2-3.8 3.2-1.4 0-1.8-.9-3.7-.9s-2.3.9-3.7.9c-1.6 0-2.8-1.6-3.7-3C.9 15.9.6 11.2 2.5 8.7 3.7 7 5.5 6 7.2 6c1.5 0 2.4.9 3.7.9 1.2 0 2-.9 3.7-.9 1.3 0 2.7.7 3.7 2-3.3 1.8-2.7 6.4 1.3 9z"/></svg>
               <span><small>Download on the</small><b>App Store</b></span>
             </a>
-            <a class="store-badge" href="#" aria-label="Get it on Google Play">
+            <span class="store-badge is-soon" role="img" aria-label="ChessCopilot for Android — coming soon to Google Play">
               <svg width="20" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M4.5 2.5 L4.5 21.5 L19.5 12 Z"/></svg>
-              <span><small>Get it on</small><b>Google Play</b></span>
-            </a>
+              <span><small>Coming soon to</small><b>Google Play</b></span>
+            </span>
           </div>
           <p style="margin-top:18px;font-size:13px;color:var(--ink-soft)">Free to try · Optional subscription · iOS &amp; Android</p>
         </div>
