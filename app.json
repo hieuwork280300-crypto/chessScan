@@ -2,15 +2,15 @@
   "expo": {
     "name": "ChessCopilot",
     "slug": "chess-scan",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "chessscan",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.chessscan.app",
-      "buildNumber": "14",
+      "buildNumber": "18",
       "icon": {
         "light": "./assets/images/icon.png",
         "dark": "./assets/images/icon-dark.png"
