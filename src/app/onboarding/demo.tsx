@@ -35,8 +35,8 @@ const SLIDES: Slide[] = [
 // Positions (fractions of the frame) of the review markers on review.png.
 const REVIEW = {
   blunderStat: { x: 0.28, y: 0.47 },  // the "1 blunders" stat — first thing to tap
-  blunder: { x: 0.4, y: 0.685 },      // BLUNDER · You played Nxd7
-  better: { x: 0.24, y: 0.75 },       // BETTER MOVES · Qxd7
+  blunder: { x: 0.47, y: 0.685 },     // the "Nxd7" move in "You played Nxd7"
+  better: { x: 0.22, y: 0.75 },       // the "Qxd7" move under BETTER MOVES
 };
 
 // Pulsing ring sitting on a control/region in the screenshot. Tappable when onPress is given.
@@ -213,7 +213,7 @@ export default function Demo() {
       {/* No skip — the user walks every screen. Only the final slide shows the finish CTA; earlier
           slides advance by tapping the highlighted control (or swiping), so no empty button space. */}
       <View className="px-7 pt-1 pb-6">
-        {idx >= last && (
+        {idx >= last && reviewStep >= 2 && (
           <PrimaryButton onPress={() => router.push('/onboarding/analyzing')} icon="arrowRight">{t('tour.cta')}</PrimaryButton>
         )}
       </View>
