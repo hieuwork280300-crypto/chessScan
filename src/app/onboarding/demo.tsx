@@ -210,16 +210,13 @@ export default function Demo() {
         ))}
       </View>
 
-      {/* last slide gets an explicit finish CTA; earlier slides advance by tapping the screen, with a low-key Skip */}
-      {idx >= last ? (
-        <View className="px-7 pt-1 pb-6">
+      {/* No skip — the user walks every screen. Only the final slide shows the finish CTA; earlier
+          slides advance by tapping the highlighted control (or swiping). Fixed height so nothing jumps. */}
+      <View className="px-7 pt-1 pb-6" style={{ minHeight: 82 }}>
+        {idx >= last && (
           <PrimaryButton onPress={() => router.push('/onboarding/analyzing')} icon="arrowRight">{t('tour.cta')}</PrimaryButton>
-        </View>
-      ) : (
-        <Pressable onPress={() => router.push('/onboarding/analyzing')} hitSlop={12} className="py-3 active:opacity-70">
-          <Text className="text-center text-[13px] font-medium text-sub dark:text-sub-d">{t('tour.skip')}</Text>
-        </Pressable>
-      )}
+        )}
+      </View>
     </Screen>
   );
 }
