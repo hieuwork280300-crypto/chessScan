@@ -211,8 +211,8 @@ export default function Demo() {
       </View>
 
       {/* No skip — the user walks every screen. Only the final slide shows the finish CTA; earlier
-          slides advance by tapping the highlighted control (or swiping). Fixed height so nothing jumps. */}
-      <View className="px-7 pt-1 pb-6" style={{ minHeight: 82 }}>
+          slides advance by tapping the highlighted control (or swiping), so no empty button space. */}
+      <View className="px-7 pt-1 pb-6">
         {idx >= last && (
           <PrimaryButton onPress={() => router.push('/onboarding/analyzing')} icon="arrowRight">{t('tour.cta')}</PrimaryButton>
         )}
