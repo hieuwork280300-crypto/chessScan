@@ -2,10 +2,10 @@
 // sage tick; the puzzle slides the chosen piece and gives feedback. Answers (option i18n keys) saved
 // for the analyzing/plan/paywall screens to reflect back, re-translated.
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, Text, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
 import { IconButton } from '@/components/ui/IconButton';
 import { Board } from '@/components/Board';
@@ -221,6 +221,10 @@ export default function Quiz() {
     Animated.timing(anim, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [step, anim]);
 
+  // cont() on the last step fades the content OUT (anim→0) before pushing to the demo. If the user
+  // then navigates BACK to the quiz, it would otherwise stay faded (blank). Restore it on focus.
+  useFocusEffect(useCallback(() => { anim.setValue(1); }, [anim]));
+
   function choose(i: number) { setAnswers((a) => { const n = a.slice(); n[step] = i; return n; }); }
   function transition(advance: () => void) {
     Animated.timing(anim, { toValue: 0, duration: 130, easing: Easing.in(Easing.quad), useNativeDriver: true })
@@ -237,7 +241,7 @@ export default function Quiz() {
         if (quizQ.key && quizQ.options && answers[i] != null) out[quizQ.key] = quizQ.options[answers[i] as number].labelKey;
       });
       saveQuiz(out);
-      router.push('/onboarding/analyzing');
+      router.push('/onboarding/demo');
     });
   }
 
