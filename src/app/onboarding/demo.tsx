@@ -35,8 +35,8 @@ const SLIDES: Slide[] = [
 // Positions (fractions of the frame) of the review markers on review.png.
 const REVIEW = {
   blunderStat: { x: 0.28, y: 0.47 },  // the "1 blunders" stat — first thing to tap
-  blunder: { x: 0.47, y: 0.685 },     // the "Nxd7" move in "You played Nxd7"
-  better: { x: 0.22, y: 0.75 },       // the "Qxd7" move under BETTER MOVES
+  blunder: { x: 0.475, y: 0.70 },     // the "Nxd7" move in "You played Nxd7"
+  better: { x: 0.17, y: 0.77 },       // the "Qxd7" move under BETTER MOVES
 };
 
 // Pulsing ring sitting on a control/region in the screenshot. Tappable when onPress is given.
